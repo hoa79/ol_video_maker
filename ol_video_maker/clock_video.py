@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional, Tuple
 
 from .fontwidth import text_width
+from .splits import race_time as split_race_time
 
 WHITE = "white"
 GREY = "0x8a8a8a"
@@ -62,11 +63,13 @@ class ClockTrack:
     finish: Optional[float] = None
     official: Optional[float] = None
 
+    def _split_time(self, t: float) -> float:
+        """Samma lopptid som placeringslinjen (splits.race_time), utan gränser."""
+        return split_race_time(t, self.race_start, self.finish, self.official)
+
     def rate(self) -> float:
-        """Lopptid per sekund film. 1 utan officiell tid eller målgång."""
-        if self.official and self.finish is not None and self.finish - self.race_start > 1.0:
-            return self.official / (self.finish - self.race_start)
-        return 1.0
+        """Lopptid per sekund film (lutningen i splits.race_time). 1 utan sluttid/målgång."""
+        return self._split_time(self.race_start + 1.0) - self._split_time(self.race_start)
 
     def finish_at(self) -> Optional[float]:
         """Tidpunkt i headcam-filmen när klockan stannar, eller None (räknar till slutet)."""
@@ -78,7 +81,7 @@ class ClockTrack:
 
     def race_time(self, t: float) -> float:
         """Lopptid (sekunder sedan start) vid tiden t i headcam-filmen."""
-        e = max(0.0, (t - self.race_start) * self.rate())
+        e = max(0.0, self._split_time(t))
         stop = self.finish_at()
         if stop is not None:
             e = min(e, self.final_time())
@@ -89,7 +92,7 @@ class ClockTrack:
         if self.official:
             return float(self.official)
         stop = self.finish_at()
-        return max(0.0, (stop - self.race_start) * self.rate()) if stop is not None else 0.0
+        return max(0.0, self._split_time(stop)) if stop is not None else 0.0
 
 
 def fmt_clock(seconds: float) -> str:
