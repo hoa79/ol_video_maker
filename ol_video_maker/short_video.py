@@ -12,10 +12,10 @@ Layout (1080 x 1920):
     |   Headcam (16:9)      |      hela headcam-bilden, inget beskärs
     +-----------------------+  768
     |                       |
-    |   Livelox-kartan      |      kartan under, täcker aldrig headcam
+    |   Livelox-kartan      |      kartan fyller hela rutan (beskärs i kanterna vid behov)
     | Karta: Livelox        |
-    +-----------------------+  1660
-    | ===== förlopp ====    |      appens egen text hamnar här
+    +-----------------------+  1740
+    |  ==== förlopp ====    |      appens egen text hamnar här
     +-----------------------+  1920
 """
 
@@ -38,9 +38,11 @@ if TYPE_CHECKING:  # pragma: no cover
 W, H = 1080, 1920
 TOP_H = 160                 # raden med bitens namn
 HC_Y, HC_H = TOP_H, 608     # headcam 16:9 i full bredd
-MAP_Y, MAP_H = HC_Y + HC_H, 892
-BOTTOM_Y = MAP_Y + MAP_H    # 1660: mörkt band med förloppet (appens text täcker det)
-BAR_H = 10
+MAP_Y, MAP_H = HC_Y + HC_H, 972
+BOTTOM_Y = MAP_Y + MAP_H    # 1740: mörkt band med förloppet (appens text får täcka det)
+BAR_H = 12
+BAR_Y = BOTTOM_Y + 50       # förloppsstapeln i bandet, med marginal på sidorna
+BAR_X = 48
 FPS = "30"                  # mobilerna visar 30 bilder/s, och det går snabbt att skapa
 CLIP_SECONDS = 8.0          # en bit som användaren lägger till
 MAX_SECONDS = 60.0          # Reels, TikTok och Instagram: högst ca 1 minut
@@ -84,12 +86,13 @@ def race_clock(seconds: float) -> str:
     return f"{s // 60}:{s % 60:02d}"
 
 
-def label(clip: Clip, hc_sync: float) -> str:
-    """Texten överst i videon, t.ex. "Kontroll 7 · 23:14"."""
+def label(clip: Clip, hc_sync: float, number: int = 0, count: int = 0) -> str:
+    """Texten överst i videon, t.ex. "Kontroll 7 · 23:14" eller "Bit 3 av 7 · 23:14"."""
     if clip.name == "Start":
         return "Start"
     t = race_clock(clip.start + clip.length / 2 - hc_sync)
-    return f"{clip.name} · {t}" if clip.name else t
+    name = clip.name or (f"Bit {number} av {count}" if number and count else "")
+    return f"{name} · {t}" if name else t
 
 
 def total(clips: Sequence[Clip]) -> float:
@@ -251,7 +254,8 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
         cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i",
                 "anullsrc=channel_layout=stereo:sample_rate=48000"]
     bar_idx = ll_idx + (1 if has_audio else 2)
-    cmd += ["-f", "lavfi", "-i", f"color=c={PRIMARY}:s={W}x{BAR_H}:r={FPS}"]
+    bar_w = W - 2 * BAR_X
+    cmd += ["-f", "lavfi", "-i", f"color=c={PRIMARY}:s={bar_w}x{BAR_H}:r={FPS}"]
 
     chains: List[str] = []
     norm = (f"fps={FPS},scale={W}:{HC_H}:force_original_aspect_ratio=decrease"
@@ -275,19 +279,24 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
     flip = "hflip,vflip," if job.headcam_flip else ""
     chains.append(f"[hcv]{flip}pad={W}:{H}:0:{HC_Y}:color=0x000000,"
                   f"drawbox=x=0:y={BOTTOM_Y}:w={W}:h={H - BOTTOM_Y}:color=0x151515:t=fill[base]")
-    ll = (f"[{ll_idx}:v]fps={FPS},scale={W}:{MAP_H}:force_original_aspect_ratio=decrease"
-          f":force_divisible_by=2,setsar=1,format=yuv420p")
+    # Kartan fyller hela rutan under headcam: skalas tills både bredd och höjd räcker och
+    # beskärs sedan lika mycket på båda sidor (inga svarta fält).
+    ll = (f"[{ll_idx}:v]fps={FPS},scale={W}:{MAP_H}:force_original_aspect_ratio=increase"
+          f":flags=bicubic,crop={W}:{MAP_H},setsar=1,format=yuv420p")
     if ll_delay > 0:
         ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=black"
     chains.append(ll + "[ll]")
-    v = (f"[base][ll]overlay=x=({W}-w)/2:y={MAP_Y}+({MAP_H}-h)/2:eof_action=repeat[m0];"
-         f"[m0]drawbox=x=0:y={BOTTOM_Y}:w={W}:h={BAR_H}:color=0x333333:t=fill[m1];"
+    v = (f"[base][ll]overlay=x=0:y={MAP_Y}:eof_action=repeat[m0];"
+         f"[m0]drawbox=x={BAR_X}:y={BAR_Y}:w={bar_w}:h={BAR_H}:color=0x3a3a3a:t=fill[m1];"
          # Förloppet för hela den korta videon: fylls från progress_from till progress_to.
-         f"[m1][{bar_idx}:v]overlay=eval=frame:y={BOTTOM_Y}:shortest=1"
-         f":x='-{W}+{W}*({progress_from:.5f}+{progress_to - progress_from:.5f}*min(t/{length:.3f},1))'")
+         # Stapeln glider in från vänster; marginalen målas över efteråt.
+         f"[m1][{bar_idx}:v]overlay=eval=frame:y={BAR_Y}:shortest=1"
+         f":x='{BAR_X}-{bar_w}+{bar_w}*({progress_from:.5f}+{progress_to - progress_from:.5f}"
+         f"*min(t/{length:.3f},1))',"
+         f"drawbox=x=0:y={BAR_Y}:w={BAR_X}:h={BAR_H}:color=0x151515:t=fill")
     if font:
         ff = _escape_filter_value(bold_font or font)
-        text = _escape_filter_value(label(clip, job.headcam_sync))
+        text = _escape_filter_value(label(clip, job.headcam_sync, index + 1, len(job.clips)))
         v += (f",drawtext=fontfile='{ff}':text='{text}':expansion=none:fontsize=46"
               f":fontcolor=white:box=1:boxcolor={PRIMARY}:boxborderw=16:x=48:y=56")
         if job.credit_text:

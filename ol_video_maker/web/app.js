@@ -1381,11 +1381,13 @@ const ShortPage = {
     this.v.seek = (t, fromRange) => { seek(t, fromRange); this.drawPhone(); this.drawTimeline(); };
     // Tidslinje med bitarna (klicka på en bit för att hoppa dit).
     this.tl = h("div", {class: "cliptl", title: "Dina bitar. Klicka för att titta på en bit."});
-    this.v.range.after(this.tl);
+    this.tlMarks = h("div", {class: "tlmarks"});
+    this.v.range.after(this.tl, this.tlMarks);
     this.v.status.remove();
     // Höger: dina bitar och hur den korta videon blir.
     this.meter = h("small");
-    this.list = h("div", {class: "cliplist"});
+    this.list = h("div", {class: "cliplist", onscroll: () => this.moreHint()});
+    this.more = h("div", {class: "listmore"}, "▾ Fler bitar, rulla i listan");
     this.reset = h("a", {href: "#", class: "textlink", onclick: (e) => { e.preventDefault(); api("short_reset"); }}, "Börja om med förslaget");
     this.hcImg = h("img", {alt: ""}); this.llImg = h("img", {alt: ""});
     this.lbl = h("span", {class: "plbl"});
@@ -1401,23 +1403,32 @@ const ShortPage = {
       h("button", {class: "big", onclick: () => api("open_output")}, "▶ Titta"),
       h("button", {class: "big second", onclick: () => api("open_output", {folder: true})}, "Öppna mappen"));
     root.append(h("div", {class: "row grow fit"}, this.v.el, h("div", {class: "panel shortpanel"},
-      h("div", {class: "box clipbox"}, h("h3", {}, this.n2 = num(2), "Dina bitar", this.meter), this.list, this.reset),
+      h("div", {class: "box clipbox"}, h("h3", {}, this.n2 = num(2), "Dina bitar", this.meter), this.list, this.more, this.reset),
       h("div", {class: "box"}, h("h3", {}, this.n3 = num(3), "Så blir den"),
         h("div", {class: "makebox"}, this.phone, h("div", {class: "makeright"}, this.makeBtn, this.where)),
         this.panel.el, this.done))));
     this.shown = null; this.listKey = null;
   },
   show() { api("short_show"); },
+  // Visa att listan går att rulla när alla bitar inte syns.
+  moreHint() {
+    const l = this.list;
+    this.more.hidden = !(l.scrollHeight > l.clientHeight + 2 && l.scrollTop + l.clientHeight < l.scrollHeight - 4);
+  },
   // Var i den korta videon är vi just nu (bitens nummer), annars null.
   clipAt(t) { return (S.short.clips || []).findIndex((c) => t >= c.start && t < c.start + c.length); },
   drawPhone() {
     if (!S || !S.hc || !this.phone.isConnected) return;
     const t = this.v.t, d = window.devicePixelRatio || 1;
     const r1 = this.hcImg.parentElement.getBoundingClientRect(), r2 = this.llImg.parentElement.getBoundingClientRect();
-    this.hcL.request(t, Math.max(32, r1.width * d), Math.max(18, r1.height * d));
+    // Större bilder än rutan: webbläsaren skalar ner mjukt (en liten bild direkt från ffmpeg
+    // blir pixlig, särskilt kartan).
+    const big = (r) => [Math.min(1920, Math.max(320, r.width * d * 3)), Math.min(1080, Math.max(320, r.height * d * 3))];
+    this.hcL.request(t, ...big(r1));
     const lt = t - S.hcSync + S.llSync;
     this.llImg.style.visibility = lt < 0 ? "hidden" : "";
-    if (lt >= 0 && S.ll) this.llL.request(Math.min(lt, S.ll.duration - 0.1), Math.max(32, r2.width * d), Math.max(18, r2.height * d));
+    // Kartan fyller rutan (som i videon), så den hämtas så stor att den täcker åt båda håll.
+    if (lt >= 0 && S.ll) this.llL.request(Math.min(lt, S.ll.duration - 0.1), 1920, 1080);
     const cl = S.short.clips, i = this.clipAt(t);
     this.lbl.textContent = i >= 0 ? cl[i].label : "Inte med";
     this.lbl.className = "plbl" + (i >= 0 ? "" : " off");
@@ -1434,6 +1445,10 @@ const ShortPage = {
       style: `left:${100 * c.start / dur}%;width:max(6px,${100 * c.length / dur}%)`, title: c.label,
       onclick: () => this.v.seek(c.start + 0.1)})));
     this.tl.append(h("span", {class: "cur", style: `left:${100 * this.v.t / dur}%`}));
+    const end = S.endTime === null ? dur : S.endTime;
+    this.tlMarks.innerHTML = "";
+    this.tlMarks.append(h("span", {style: `left:${100 * (S.hcSync || 0) / dur}%`}, "▲ Start"),
+      h("span", {class: "end", style: `left:${100 * end / dur}%`}, "Mål ▲"));
   },
   update() {
     const sh = S.short, cl = sh.clips;
@@ -1461,6 +1476,7 @@ const ShortPage = {
         h("button", {class: "x", title: "Ta bort biten", disabled: S.running, onclick: () => api("short_remove", {i})}, "✕"))));
       this.drawTimeline();
       this.drawPhone();
+      requestAnimationFrame(() => this.moreHint());
     }
     this.reset.hidden = S.running;
     setDone(this.n2, cl.length > 0);

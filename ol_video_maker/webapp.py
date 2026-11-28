@@ -764,8 +764,9 @@ class State:
             # Ungefär som Full HD, plus en liten startkostnad per bit.
             est = short_video.total(clips) / max(speed, 1e-3) + 2 * len(clips) + 3
         return {"clips": [{"start": c.start, "length": c.length, "name": c.name,
-                           "race": c.start - sync, "label": short_video.label(c, sync)}
-                          for c in clips],
+                           "race": c.start - sync,
+                           "label": short_video.label(c, sync, i + 1, len(clips))}
+                          for i, c in enumerate(clips)],
                 "total": short_video.total(clips), "max": short_video.MAX_SECONDS,
                 "clipSeconds": short_video.CLIP_SECONDS, "maxClips": short_video.MAX_CLIPS,
                 "output": short_video.short_path(self.output) if self.output else "",

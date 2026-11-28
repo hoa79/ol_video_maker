@@ -61,6 +61,8 @@ class Suggest(unittest.TestCase):
         self.assertEqual(label(Clip(100, 8, "Start"), 101), "Start")
         self.assertEqual(label(Clip(1400, 8, "Kontroll 7"), 6), "Kontroll 7 · 23:18")
         self.assertEqual(label(Clip(1400, 8, ""), 6), "23:18")
+        self.assertEqual(label(Clip(1400, 8, ""), 6, 3, 7), "Bit 3 av 7 · 23:18")
+        self.assertEqual(label(Clip(1400, 8, "Kontroll 7"), 6, 3, 7), "Kontroll 7 · 23:18")
         self.assertTrue(short_path(os.path.join("a", "OL-video.mp4")).endswith("OL-video_kort.mp4"))
 
 
@@ -96,6 +98,10 @@ class RenderShort(unittest.TestCase):
         self.assertGreater(r, 180); self.assertLess(g, 80)
         r, g, b = pixel(out, 1.0, 540, 1200)
         self.assertGreater(g, 90); self.assertLess(r, 60)
+        # Kartan fyller hela bredden, även i kanterna (inga svarta fält).
+        for x, y in ((4, 800), (1075, 1600)):
+            r, g, b = pixel(out, 1.0, x, y)
+            self.assertGreater(g, 90, (x, y))
         # Andra kapitlet (blå) syns i sista biten.
         r, g, b = pixel(out, 5.0, 540, 400)
         self.assertGreater(b, 180); self.assertLess(r, 60)
