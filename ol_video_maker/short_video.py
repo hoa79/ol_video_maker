@@ -7,12 +7,12 @@ grafikkortet tål inte många filer samtidigt), och förloppet blir jämnt.
 
 Layout (1080 x 1920):
     +-----------------------+  0
-    | Kontroll 7 · 23:14    |      rad med bitens namn
-    +-----------------------+  160
+    | [Kontroll 7 · 23:14]  |      bitens namn ligger ovanpå headcam-bilden
     |   Headcam (16:9)      |      hela headcam-bilden, inget beskärs
-    +-----------------------+  768
-    |                       |
-    |   Livelox-kartan      |      kartan fyller hela rutan (beskärs i kanterna vid behov)
+    +-----------------------+  608
+    |░░|                |░░|
+    |░░| Livelox-kartan |░░|      hela inspelningen syns, inget beskärs. Det som blir över
+    |░░|                |░░|      fylls med en suddig, mörkare kopia av kartan.
     | Karta: Livelox        |
     +-----------------------+  1740
     |  ==== förlopp ====    |      appens egen text hamnar här
@@ -36,10 +36,13 @@ if TYPE_CHECKING:  # pragma: no cover
     from .splits import Splits
 
 W, H = 1080, 1920
-TOP_H = 160                 # raden med bitens namn
-HC_Y, HC_H = TOP_H, 608     # headcam 16:9 i full bredd
-MAP_Y, MAP_H = HC_Y + HC_H, 972
-BOTTOM_Y = MAP_Y + MAP_H    # 1740: mörkt band med förloppet (appens text får täcka det)
+HC_Y, HC_H = 0, 608         # headcam 16:9 i full bredd, bitens namn ligger ovanpå
+LABEL_Y = 40                # bitens namn
+BOTTOM_Y = 1740             # mörkt band med förloppet (appens text får täcka det)
+MAP_Y = HC_Y + HC_H
+MAP_H = BOTTOM_Y - MAP_Y    # 1132
+MAP_BG_BLUR = 30            # hur suddig kopian bakom kartan är
+MAP_BG_DIM = -0.25          # och hur mycket mörkare (eq=brightness)
 BAR_H = 12
 BAR_Y = BOTTOM_Y + 50       # förloppsstapeln i bandet, med marginal på sidorna
 BAR_X = 48
@@ -279,10 +282,18 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
     flip = "hflip,vflip," if job.headcam_flip else ""
     chains.append(f"[hcv]{flip}pad={W}:{H}:0:{HC_Y}:color=0x000000,"
                   f"drawbox=x=0:y={BOTTOM_Y}:w={W}:h={H - BOTTOM_Y}:color=0x151515:t=fill[base]")
-    # Kartan fyller hela rutan under headcam: skalas tills både bredd och höjd räcker och
-    # beskärs sedan lika mycket på båda sidor (inga svarta fält).
-    ll = (f"[{ll_idx}:v]fps={FPS},scale={W}:{MAP_H}:force_original_aspect_ratio=increase"
-          f":flags=bicubic,crop={W}:{MAP_H},setsar=1,format=yuv420p")
+    # Hela Livelox-inspelningen syns: den skalas så att den får plats i rutan (inget beskärs)
+    # och läggs mitt i. Det som blir över fylls med en suddig, mörkare kopia av samma bild,
+    # förstorad så att den täcker hela rutan.
+    # Den suddiga kopian görs i en fjärdedel av storleken; det går fortare och blir mjukare.
+    bw, bh = W // 8 * 2, MAP_H // 8 * 2
+    ll = (f"[{ll_idx}:v]fps={FPS},setsar=1,format=yuv420p,split=2[llb][llf];"
+          f"[llb]scale={bw}:{bh}:force_original_aspect_ratio=increase,"
+          f"crop={bw}:{bh},boxblur={MAP_BG_BLUR // 4}:2,"
+          f"eq=brightness={MAP_BG_DIM},scale={W}:{MAP_H},setsar=1[llbg];"
+          f"[llf]scale={W}:{MAP_H}:force_original_aspect_ratio=decrease:force_divisible_by=2"
+          f":flags=bicubic,setsar=1[llfg];"
+          f"[llbg][llfg]overlay=x=(W-w)/2:y=(H-h)/2,format=yuv420p")
     if ll_delay > 0:
         ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=black"
     chains.append(ll + "[ll]")
@@ -298,7 +309,7 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
         ff = _escape_filter_value(bold_font or font)
         text = _escape_filter_value(label(clip, job.headcam_sync, index + 1, len(job.clips)))
         v += (f",drawtext=fontfile='{ff}':text='{text}':expansion=none:fontsize=46"
-              f":fontcolor=white:box=1:boxcolor={PRIMARY}:boxborderw=16:x=48:y=56")
+              f":fontcolor=white:box=1:boxcolor={PRIMARY}:boxborderw=16:x=48:y={LABEL_Y}")
         if job.credit_text:
             f2 = _escape_filter_value(font)
             v += (f",drawtext=fontfile='{f2}':text='{_escape_filter_value(job.credit_text)}'"
