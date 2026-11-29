@@ -1074,7 +1074,9 @@ const CHEERS = [
 ];
 
 // Förloppet när en video skapas (provvideo i steg 4, riktig video i steg 5).
-function renderPanel(kind) {
+// kinds: vilka sorters skapande panelen visar ("preview", eller "make" och "short" i steg 5).
+function renderPanel(kinds) {
+  if (!Array.isArray(kinds)) kinds = [kinds];
   const bar = h("i"), prog = h("div", {class: "progress"}, bar);
   const text = h("span"), cancel = h("button", {class: "ghost", onclick: () => api("cancel_render")}, "Avbryt");
   const row = h("div", {class: "rstatus"}, text, cancel);
@@ -1084,7 +1086,7 @@ function renderPanel(kind) {
   const el = h("div", {}, prog, row, sleep, fun, open);
   el.hidden = true;
   return {el, update() {
-    const r = S.render, mine = r.kind === kind;
+    const r = S.render, mine = kinds.includes(r.kind), kind = r.kind;
     el.hidden = !mine;
     if (!mine) return;
     prog.hidden = !S.running && !r.ok;
@@ -1360,18 +1362,77 @@ const PreviewPage = {
   },
 };
 
-// --- 5. Skapa videon ---
+// --- 5. Skapa videon (Full HD, 4K eller Reels för mobilen, skiss A från UX-designern) ---
+
+// En liten mobil som visar hur den korta videon ser ut vid tiden t (headcam överst, kartan under).
+function makePhone() {
+  const hcImg = h("img", {alt: ""}), llImg = h("img", {alt: ""});
+  // Bakom kartan: en suddig, mörkare kopia som fyller rutan (som i videon).
+  const llBg = h("img", {alt: "", class: "pbg"});
+  llImg.addEventListener("load", () => { llBg.src = llImg.src; });
+  const lbl = h("span", {class: "plbl"}), bar = h("i");
+  const el = h("div", {class: "phone"},
+    h("div", {class: "phc"}, hcImg, lbl), h("div", {class: "pll"}, llBg, llImg, h("span", {class: "pcred"}, "Karta: Livelox")),
+    h("div", {class: "pbot"}, h("div", {class: "pbar"}, bar)));
+  const hcL = new FrameLoader(hcImg, "hc"), llL = new FrameLoader(llImg, "ll");
+  return {el, draw(t) {
+    if (!S || !S.hc || !el.isConnected) return;
+    const d = window.devicePixelRatio || 1;
+    const r1 = hcImg.parentElement.getBoundingClientRect(), r2 = llImg.parentElement.getBoundingClientRect();
+    // Större bilder än rutan: webbläsaren skalar ner mjukt (en liten bild direkt från ffmpeg
+    // blir pixlig, särskilt kartan).
+    const big = (r) => [Math.min(1920, Math.max(320, r.width * d * 3)), Math.min(1080, Math.max(320, r.height * d * 3))];
+    hcL.request(t, ...big(r1));
+    const lt = t - S.hcSync + S.llSync;
+    llImg.style.visibility = llBg.style.visibility = lt < 0 ? "hidden" : "";
+    // Hela kartan syns (som i videon), så den hämtas lika stor som rutan.
+    if (lt >= 0 && S.ll) llL.request(Math.min(lt, S.ll.duration - 0.1), ...big(r2));
+    const cl = S.short.clips, i = clipAt(t);
+    lbl.textContent = i >= 0 ? cl[i].label : "Inte med";
+    lbl.className = "plbl" + (i >= 0 ? "" : " off");
+    let before = 0;
+    for (let j = 0; j < cl.length && (i < 0 || j < i); j++) if (cl[j].start + cl[j].length <= t) before += cl[j].length;
+    if (i >= 0) before += t - cl[i].start;
+    bar.style.width = `${S.short.total ? Math.min(100, 100 * before / S.short.total) : 0}%`;
+  }};
+}
+
+// Vilken bit i den korta videon tiden t ligger i (bitens nummer), annars -1.
+function clipAt(t) { return (S.short.clips || []).findIndex((c) => t >= c.start && t < c.start + c.length); }
+
+// Bitarna som streck på en mörk tidslinje från början till slutet av filmen.
+function clipStrip(el, t, onClick) {
+  const dur = S.hc.duration;
+  el.innerHTML = "";
+  S.short.clips.forEach((c, i) => el.append(h("span", {class: "clip" + (t !== null && clipAt(t) === i ? " on" : ""),
+    style: `left:${100 * c.start / dur}%;width:max(6px,${100 * c.length / dur}%)`, title: c.label,
+    onclick: onClick ? () => onClick(c) : null})));
+  if (t !== null) el.append(h("span", {class: "cur", style: `left:${100 * t / dur}%`}));
+}
+function stripMarks(el) {
+  const dur = S.hc.duration, end = S.endTime === null ? dur : S.endTime;
+  el.innerHTML = "";
+  el.append(h("span", {style: `left:${100 * (S.hcSync || 0) / dur}%`}, "▲ Start"),
+    h("span", {class: "end", style: `left:${100 * end / dur}%`}, "Mål ▲"));
+}
+
+const CHOICES = [
+  {q: 1, name: "Full HD", text: "För YouTube · hela loppet", icon: "land"},
+  {q: 2, name: "4K", text: "Skarpast · hela loppet", icon: "land"},
+  {q: 3, name: "Reels för mobilen", text: "Stående · ca 1 minut", icon: "port"},
+];
+
 const CreatePage = {
   number: 5, title: "Skapa videon", nextStep: 0, tip: "Allt är klart. Tryck på <b>Skapa videon</b>.",
-  lead: "Välj kvalitet och tryck på den stora knappen. Ett långt lopp tar en stund.",
+  lead: "Välj vilken sorts video du vill ha och tryck på den stora knappen. Ett långt lopp tar en stund.",
   ready: () => null,
   build(root) {
     this.sum = h("div", {class: "card summary"});
-    this.choices = [1, 2].map((q) => {
+    this.choices = CHOICES.map((c) => {
       const sub = h("span");
-      const el = h("button", {class: "choice", onclick: () => api("set_quality", {q})},
-        h("div", {}, h("b", {}, q === 1 ? "Full HD" : "4K"), sub), h("span", {class: "radio"}));
-      return {q, el, sub};
+      const el = h("button", {class: "choice fmt", onclick: () => api("set_quality", {q: c.q})},
+        h("span", {class: `fico ${c.icon}`}), h("div", {}, h("b", {}, c.name), sub), h("span", {class: "radio"}));
+      return {...c, el, sub};
     });
     // "Fler val för 4K": en dold kryssruta för halva bildfrekvensen (snabbare att skapa).
     this.moreOpen = !!S.fast4k;
@@ -1380,38 +1441,52 @@ const CreatePage = {
     this.fastTitle = h("b"); this.fastText = h("span");
     this.more = h("div", {class: "more4k"}, this.moreLink,
       this.fastPanel = h("label", {class: "fastbox"}, this.fastBox, h("span", {}, this.fastTitle, h("br"), this.fastText)));
-    this.path = h("input", {type: "text", spellcheck: "false", onchange: () => api("set_output", {path: this.path.value})});
+    // Reels: bitarna som är med (förslaget), och en knapp för att ändra dem.
+    this.phone = makePhone();
+    this.strip = h("div", {class: "cliptl"}); this.marks = h("div", {class: "tlmarks"});
+    this.bitInfo = h("div", {class: "bitinfo"});
+    this.editBtn = h("button", {class: "ghost lg", onclick: () => ShortPicker.open()}, "✎ Ändra bitar…");
+    this.bits = h("div", {},
+      h("div", {class: "label"}, this.nBits = num(2), "Bitar i den korta videon"),
+      h("div", {class: "bitbox"}, this.phone.el, h("div", {class: "bitstrip"}, this.strip, this.marks),
+        this.bitInfo, this.editBtn));
+    this.path = h("input", {type: "text", spellcheck: "false",
+      onchange: () => api("set_output", {path: this.path.value, short: S.quality === 3})});
     this.makeBtn = h("button", {class: "big", onclick: () => api("make", {path: this.path.value})}, "🎬 Skapa videon");
-    this.panel = renderPanel("make");
+    this.panel = renderPanel(["make", "short"]);
     this.done = h("div", {class: "donebtns"},
       h("button", {class: "big", onclick: () => api("open_output")}, "▶ Titta på videon"),
       h("button", {class: "big second", onclick: () => api("open_output", {folder: true})}, "Öppna mappen"));
     root.append(this.sum,
-      h("div", {class: "label"}, this.n1 = num(1), "Välj kvalitet"),
+      h("div", {class: "label"}, this.n1 = num(1), "Välj sorts video"),
       h("div", {class: "choices"}, this.choices.map((c) => c.el)),
-      this.more,
-      h("div", {class: "label"}, this.n2 = num(2), "Kontrollera var videon sparas"),
-      h("div", {class: "saverow"}, this.path, h("button", {class: "ghost lg", onclick: () => api("pick_output")}, "Ändra…")),
-      h("div", {class: "makerow"}, this.n3 = num(3), this.makeBtn),
+      this.more, this.bits,
+      h("div", {class: "label"}, this.nSave = num(2), "Kontrollera var videon sparas"),
+      h("div", {class: "saverow"}, this.path,
+        h("button", {class: "ghost lg", onclick: () => api("pick_output", {short: S.quality === 3})}, "Ändra…")),
+      h("div", {class: "makerow"}, this.nMake = num(3), this.makeBtn),
       this.panel.el, this.done);
+    this.phoneKey = null;
   },
-  show() { api("bench"); },
+  show() { api("bench"); api("short_show"); },
   update() {
+    const reels = S.quality === 3, sh = S.short;
     const vals = [["Start i headcam", fmt(S.hcSync)], ["Start i Livelox", fmt(S.llSync)],
-      ["Målgång", S.endTime === null ? "Hela filmen" : fmt(S.endTime)], ["Längd", "ca " + fmtLong(S.videoLength)]];
+      ["Målgång", S.endTime === null ? "Hela filmen" : fmt(S.endTime)],
+      ["Längd", reels ? `${Math.round(sh.total)} s` : "ca " + fmtLong(S.videoLength)]];
     if (S.flip) vals.push(["Headcam", "Vänd 180°"]);
     if (S.pulse) vals.push(["Under videon", "♥ Puls"]);
     if (S.placingOn) vals.push(["Under videon", "🏃 Placering"]);
     if (S.terrainOn) vals.push(["Under videon", "⛰️ Höjd och fart"]);
     if (S.clockOn) vals.push(["Ovanför filmen", "⏱ Tid sedan start"]);
-    this.sum.innerHTML = vals.map(([l, v]) => `<div>${l}<b>${esc(v)}</b></div>`).join("");
+    // Den korta videon har bara kartan och bitarnas skyltar, inget under eller ovanför.
+    this.sum.innerHTML = (reels ? vals.slice(0, 4) : vals).map(([l, v]) => `<div>${l}<b>${esc(v)}</b></div>`).join("");
     const fast = S.fast4k && S.canFast;
     for (const c of this.choices) {
-      c.el.className = "choice" + (S.quality === c.q ? " on" : "");
+      c.el.className = "choice fmt" + (S.quality === c.q ? " on" : "");
       c.el.disabled = S.running;
-      const est = S.estimates[c.q === 1 ? "1" : (fast ? "2f" : "2")];
-      const tail = est !== null ? ` · tar ${fmtEstimate(est)}` : (S.benchRunning ? " · beräknar tid…" : "");
-      c.sub.textContent = (c.q === 1 ? "Bra för YouTube · 1920 × 1080" : "Skarpast, större fil · 3840 × 2160") + tail;
+      const est = c.q === 3 ? sh.estimate : S.estimates[c.q === 1 ? "1" : (fast ? "2f" : "2")];
+      c.sub.innerHTML = esc(c.text) + "<br>" + (est ? `tar ${fmtEstimate(est)}` : (S.benchRunning ? "beräknar tid…" : "&nbsp;"));
     }
     this.more.hidden = !(S.quality === 2 && S.canFast);
     this.moreLink.textContent = this.moreOpen ? "Färre val ▴" : "Fler val för 4K ▸";
@@ -1422,31 +1497,75 @@ const CreatePage = {
     const e2 = S.estimates["2"], e2f = S.estimates["2f"];
     this.fastText.textContent = "Rörelserna blir lite mindre mjuka och filen mindre." +
       (e2 !== null && e2f !== null ? ` Tar ${fmtEstimate(e2f)} i stället för ${fmtEstimate(e2).replace(/^ca /, "")}.` : "");
-    if (document.activeElement !== this.path) this.path.value = S.output;
-    this.makeBtn.disabled = S.running;
-    const finished = S.render.kind === "make" && S.render.ok === true && !S.running;
+    // Reels: steget "Bitar" kommer in som nummer 2, och de andra flyttar ett steg.
+    this.bits.hidden = !reels;
+    this.nSave.textContent = reels ? 3 : 2;
+    this.nMake.textContent = reels ? 4 : 3;
+    if (reels && S.hc) {
+      const cl = sh.clips;
+      clipStrip(this.strip, null);
+      stripMarks(this.marks);
+      this.bitInfo.innerHTML = cl.length
+        ? `<b>${cl.length === 1 ? "1 bit" : cl.length + " bitar"} · ${Math.round(sh.total)} s</b> av högst ${sh.max} s<br>` +
+          `<span class="bitwhy">${sh.suggested ? "Vi har valt start, några kontroller och målgång." : "Du har valt bitarna själv."}</span>`
+        : "<b>Inga bitar än.</b><br>Tryck på Ändra bitar och välj några.";
+      this.editBtn.disabled = S.running;
+      // Mobilen visar en stund in i första biten (den ändras bara när bitarna ändras).
+      const t = cl.length ? cl[0].start + Math.min(2, cl[0].length / 2) : (S.hcSync || 0);
+      const key = `${t}|${S.flip}|${JSON.stringify(cl)}`;
+      if (this.phoneKey !== key) { this.phoneKey = key; requestAnimationFrame(() => this.phone.draw(t)); }
+    }
+    const out = reels ? sh.output : S.output;
+    if (document.activeElement !== this.path) this.path.value = out;
+    this.makeBtn.disabled = S.running || (reels && !sh.clips.length);
+    const finished = ["make", "short"].includes(S.render.kind) && S.render.ok === true && !S.running;
     // När videon är klar är "Titta på videon" huvudknappen och Skapa videon tonas ner.
     this.makeBtn.className = finished ? "big second" : "big";
     this.done.hidden = !finished;
-    for (const n of [this.n1, this.n2, this.n3]) setDone(n, finished);
+    for (const n of [this.n1, this.nBits, this.nSave, this.nMake]) setDone(n, finished);
     this.panel.update();
   },
-  hint() { return S.render.kind === "make" && S.render.ok === true ? "Videon är klar! Vill du också göra en kort video för mobilen? Tryck på <b>Nästa</b>." : null; },
+  hint() {
+    if (S.render.ok !== true || S.running) return null;
+    if (S.render.kind === "make") return "Videon är klar! Vill du också ha en kort video för mobilen? Välj <b>Reels för mobilen</b> och tryck på <b>Skapa videon</b> igen.";
+    if (S.render.kind === "short") return "Den korta videon är klar! Skicka den till mobilen och ladda upp den.";
+    return null;
+  },
 };
 
-// --- 6. Kort video för mobilen (frivilligt, förslag B från UX-designern) ---
+// Ändra bitarna i den korta videon (en stor ruta över steg 5, förslag B från PR 21).
 // Användaren bläddrar i loppet och väljer bitar. Ett förval (start, kontroller, målgång)
-// görs när steget visas första gången. Bitarna blir en stående video (9:16) på högst 1 minut.
-const ShortPage = {
-  number: 6, kicker: "Steg 6", title: "Kort video för mobilen", optional: true, nextStep: 0,
-  lead: "Ca 1 minut i stående format för TikTok, Instagram och Reels. Vi har föreslagit några bitar, ändra som du vill.",
-  tip: "Lägg till eller ta bort bitar. Tryck sedan på <b>Skapa kort video</b>.",
-  ready: () => null,
+// görs första gången. Bitarna blir en stående video (9:16) på högst 1 minut.
+const ShortPicker = {
+  isOpen: false,
+  open() {
+    if (S.running || !S.hc) return;
+    const root = h("div", {class: "pickbody"});
+    this.el = h("div", {class: "picker", role: "dialog", "aria-modal": "true"},
+      h("div", {class: "pickwin"},
+        h("div", {class: "pickhead"}, h("div", {},
+          h("h2", {}, "Bitar i den korta videon"),
+          h("p", {class: "lead"}, "Bläddra i loppet och tryck på ", h("b", {}, "Ta med den här biten"), ". Ta bort bitar med ✕.")),
+          h("button", {class: "ghost lg", title: "Stäng (Esc)", onclick: () => this.close()}, "✕ Stäng")),
+        root));
+    document.body.append(this.el);
+    this.isOpen = true;
+    this.build(root);
+    api("short_show");
+    refresh();
+  },
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.v._stopPlay && this.v._stopPlay();
+    this.el.remove();
+    refresh();
+  },
   build(root) {
     this.v = new Viewer({src: "hc", step: 1, title: "🎥 Titta igenom loppet och välj bitar", icon: "＋",
       markText: "Ta med den här biten", markedText: "", onMark: (t) => api("short_add", {t})});
     const seek = this.v.seek.bind(this.v);
-    this.v.seek = (t, fromRange) => { seek(t, fromRange); this.drawPhone(); this.drawTimeline(); };
+    this.v.seek = (t, fromRange) => { seek(t, fromRange); this.phone.draw(this.v.t); this.drawTimeline(); };
     // Tidslinje med bitarna (klicka på en bit för att hoppa dit).
     this.tl = h("div", {class: "cliptl", title: "Dina bitar. Klicka för att titta på en bit."});
     this.tlMarks = h("div", {class: "tlmarks"});
@@ -1457,71 +1576,27 @@ const ShortPage = {
     this.list = h("div", {class: "cliplist", onscroll: () => this.moreHint()});
     this.more = h("div", {class: "listmore"}, "▾ Fler bitar, rulla i listan");
     this.reset = h("a", {href: "#", class: "textlink", onclick: (e) => { e.preventDefault(); api("short_reset"); }}, "Börja om med förslaget");
-    this.hcImg = h("img", {alt: ""}); this.llImg = h("img", {alt: ""});
-    // Bakom kartan: en suddig, mörkare kopia som fyller rutan (som i videon).
-    this.llBg = h("img", {alt: "", class: "pbg"});
-    this.llImg.addEventListener("load", () => { this.llBg.src = this.llImg.src; });
-    this.lbl = h("span", {class: "plbl"});
-    this.bar = h("i");
-    this.phone = h("div", {class: "phone"},
-      h("div", {class: "phc"}, this.hcImg, this.lbl), h("div", {class: "pll"}, this.llBg, this.llImg, h("span", {class: "pcred"}, "Karta: Livelox")),
-      h("div", {class: "pbot"}, h("div", {class: "pbar"}, this.bar)));
-    this.hcL = new FrameLoader(this.hcImg, "hc"); this.llL = new FrameLoader(this.llImg, "ll");
-    this.makeBtn = h("button", {class: "big", onclick: () => api("make_short")}, "🎬 Skapa kort video");
-    this.where = h("div", {class: "small"});
-    this.panel = renderPanel("short");
-    this.done = h("div", {class: "donebtns"},
-      h("button", {class: "big", onclick: () => api("open_output")}, "▶ Titta"),
-      h("button", {class: "big second", onclick: () => api("open_output", {folder: true})}, "Öppna mappen"));
+    this.phone = makePhone();
+    this.ok = h("button", {class: "big", onclick: () => this.close()}, "✓ Klar");
     root.append(h("div", {class: "row grow fit"}, this.v.el, h("div", {class: "panel shortpanel"},
       h("div", {class: "box clipbox"}, h("h3", {}, this.n2 = num(2), "Dina bitar", this.meter), this.list, this.more, this.reset),
       h("div", {class: "box"}, h("h3", {}, this.n3 = num(3), "Så blir den"),
-        h("div", {class: "makebox"}, this.phone, h("div", {class: "makeright"}, this.makeBtn, this.where)),
-        this.panel.el, this.done))));
+        h("div", {class: "makebox"}, this.phone.el, h("div", {class: "makeright"}, this.ok,
+          h("div", {class: "small"}, "Sedan trycker du på ", h("b", {}, "Skapa videon"), ".")))))));
     this.shown = null; this.listKey = null;
   },
-  show() { api("short_show"); },
   // Visa att listan går att rulla när alla bitar inte syns.
   moreHint() {
     const l = this.list;
     this.more.hidden = !(l.scrollHeight > l.clientHeight + 2 && l.scrollTop + l.clientHeight < l.scrollHeight - 4);
   },
-  // Var i den korta videon är vi just nu (bitens nummer), annars null.
-  clipAt(t) { return (S.short.clips || []).findIndex((c) => t >= c.start && t < c.start + c.length); },
-  drawPhone() {
-    if (!S || !S.hc || !this.phone.isConnected) return;
-    const t = this.v.t, d = window.devicePixelRatio || 1;
-    const r1 = this.hcImg.parentElement.getBoundingClientRect(), r2 = this.llImg.parentElement.getBoundingClientRect();
-    // Större bilder än rutan: webbläsaren skalar ner mjukt (en liten bild direkt från ffmpeg
-    // blir pixlig, särskilt kartan).
-    const big = (r) => [Math.min(1920, Math.max(320, r.width * d * 3)), Math.min(1080, Math.max(320, r.height * d * 3))];
-    this.hcL.request(t, ...big(r1));
-    const lt = t - S.hcSync + S.llSync;
-    this.llImg.style.visibility = this.llBg.style.visibility = lt < 0 ? "hidden" : "";
-    // Hela kartan syns (som i videon), så den hämtas lika stor som rutan.
-    if (lt >= 0 && S.ll) this.llL.request(Math.min(lt, S.ll.duration - 0.1), ...big(r2));
-    const cl = S.short.clips, i = this.clipAt(t);
-    this.lbl.textContent = i >= 0 ? cl[i].label : "Inte med";
-    this.lbl.className = "plbl" + (i >= 0 ? "" : " off");
-    let before = 0;
-    for (let j = 0; j < cl.length && (i < 0 || j < i); j++) if (cl[j].start + cl[j].length <= t) before += cl[j].length;
-    if (i >= 0) before += t - cl[i].start;
-    this.bar.style.width = `${S.short.total ? Math.min(100, 100 * before / S.short.total) : 0}%`;
-  },
   drawTimeline() {
     if (!S || !S.hc) return;
-    const dur = S.hc.duration, cl = S.short.clips;
-    this.tl.innerHTML = "";
-    cl.forEach((c, i) => this.tl.append(h("span", {class: "clip" + (this.clipAt(this.v.t) === i ? " on" : ""),
-      style: `left:${100 * c.start / dur}%;width:max(6px,${100 * c.length / dur}%)`, title: c.label,
-      onclick: () => this.v.seek(c.start + 0.1)})));
-    this.tl.append(h("span", {class: "cur", style: `left:${100 * this.v.t / dur}%`}));
-    const end = S.endTime === null ? dur : S.endTime;
-    this.tlMarks.innerHTML = "";
-    this.tlMarks.append(h("span", {style: `left:${100 * (S.hcSync || 0) / dur}%`}, "▲ Start"),
-      h("span", {class: "end", style: `left:${100 * end / dur}%`}, "Mål ▲"));
+    clipStrip(this.tl, this.v.t, (c) => this.v.seek(c.start + 0.1));
+    stripMarks(this.tlMarks);
   },
   update() {
+    if (!this.isOpen) return;
     const sh = S.short, cl = sh.clips;
     const key = `${S.hc?.names}|${S.flip}`;
     if (this.shown !== key) {
@@ -1546,26 +1621,16 @@ const ShortPage = {
         h("button", {class: "x", title: "Titta på biten", onclick: () => this.v.seek(c.start + 0.1)}, "▶ Titta"),
         h("button", {class: "x", title: "Ta bort biten", disabled: S.running, onclick: () => api("short_remove", {i})}, "✕"))));
       this.drawTimeline();
-      this.drawPhone();
+      this.phone.draw(this.v.t);
       requestAnimationFrame(() => this.moreHint());
     }
     this.reset.hidden = S.running;
     setDone(this.n2, cl.length > 0);
-    this.makeBtn.disabled = S.running || !cl.length;
-    const finished = S.render.kind === "short" && S.render.ok === true && !S.running;
-    this.makeBtn.className = finished ? "big second" : "big";
-    setDone(this.n3, finished);
-    const est = sh.estimate;
-    this.where.innerHTML = `Sparas som <b>${esc(sh.output.split(/[\\/]/).pop() || "")}</b>` +
-      (est ? `<br>Tar ${fmtEstimate(est)}` : "");
-    this.done.hidden = !finished;
-    this.panel.update();
   },
-  hint() { return S.render.kind === "short" && S.render.ok === true ? "Den korta videon är klar! Skicka den till mobilen och ladda upp den." : null; },
 };
 
-const PAGES = [FilesPage, PlacingPage, SyncPage, PulsePage, EndPage, PreviewPage, CreatePage, ShortPage];
-const NAMES = ["Välj filmer", "🏃 Placering", "Synka starten", "♥ Synka pulsen", "Välj målgång", "Titta på provbit", "Skapa videon", "Kort video"];
+const PAGES = [FilesPage, PlacingPage, SyncPage, PulsePage, EndPage, PreviewPage, CreatePage];
+const NAMES = ["Välj filmer", "🏃 Placering", "Synka starten", "♥ Synka pulsen", "Välj målgång", "Titta på provbit", "Skapa videon"];
 const isActive = (i) => !PAGES[i].active || PAGES[i].active();
 
 // ---------------------------------------------------------------------------
@@ -1606,6 +1671,7 @@ function refresh() {
   $("warn").hidden = !S.toolsError;
   $("warn").textContent = S.toolsError ? "⚠ " + S.toolsError : "";
   page.update();
+  ShortPicker.update();
   const reason = page.ready();
   const last = current === PAGES.length - 1;
   $("back").disabled = current === 0 || S.running;
@@ -1635,6 +1701,7 @@ $("terms-link").onclick = (e) => { e.preventDefault(); api("open_help", {page: "
 $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") hideModal(); });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("modal").hidden) hideModal();
+  else if (e.key === "Escape" && ShortPicker.isOpen) ShortPicker.close();
   if (!$("modal").hidden && $("modal").querySelector(".llguide")) {
     // Piltangenterna rullar i Livelox-instruktionen, även när en knapp har fokus.
     const list = $("modal").querySelector(".llscroll"), d = {ArrowDown: 60, ArrowUp: -60}[e.key];

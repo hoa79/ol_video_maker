@@ -120,8 +120,8 @@ Gör först steg 1–3 ovan i Livelox.
 
 ## Del C: Gör videon
 
-Programmet leder dig genom fem steg, och ett sjätte frivilligt steg för en kort video till
-mobilen. Till vänster i fönstret ser du alltid vilket steg du är på.
+Programmet leder dig genom fem steg. I sista steget väljer du om du vill ha en video för
+YouTube (Full HD eller 4K) eller en kort video för mobilen (Reels). Till vänster i fönstret ser du alltid vilket steg du är på.
 Du kan alltid klicka på **Tillbaka** och ändra.
 
 1. Kopiera filerna från din GoPro till datorn. Ett långt lopp kan vara uppdelat i flera filer
@@ -189,9 +189,10 @@ Du kan alltid klicka på **Tillbaka** och ändra.
       smalare och headcam-bilden större. Kartan täcker aldrig headcam-bilden.
    6. Klicka på **Nästa**.
 7. **Steg 5, Skapa videon:**
-   1. Välj **Full HD** eller **4K**. På valen står ungefär hur lång tid det tar på din dator
-      (tiden räknas ut medan du tittar på sidan). Full HD räcker för de flesta. 4K blir
-      skarpare men tar längre tid och ger en större fil.
+   1. Välj **Full HD**, **4K** eller **Reels för mobilen**. På valen står ungefär hur lång tid
+      det tar på din dator (tiden räknas ut medan du tittar på sidan). Full HD räcker för de
+      flesta. 4K blir skarpare men tar längre tid och ger en större fil. Reels är en kort
+      video för mobilen, se **Kort video för mobilen (Reels)** nedan.
       Filmar kameran med 50 eller 60 bilder per sekund finns **Fler val för 4K** under 4K-valet.
       Där kan du kryssa i **Snabbare (30 bilder per sekund)**. Då går det ungefär en tredjedel
       fortare att skapa videon, men snabba rörelser blir lite mindre mjuka.
@@ -220,29 +221,35 @@ Du kan alltid klicka på **Tillbaka** och ändra.
 9. Om din YouTube-kanal tjänar pengar, fråga Livelox först. Ange gärna också tävlingen och
    arrangören, som äger kartan.
 
-### Kort video för mobilen (frivilligt)
+### Kort video för mobilen (Reels)
 
-Steg 6 gör en kort video på högst 1 minut i stående format (9:16) för TikTok, Instagram och
-Reels. Headcam-bilden ligger överst och kartan under, så kartan täcker aldrig filmen. Hela
-Livelox-inspelningen syns, inget skärs bort. Du kan göra den före eller efter den vanliga videon.
+Valet **Reels för mobilen** i steg 5 gör en kort video på högst 1 minut i stående format
+(9:16) för TikTok, Instagram och Reels. Headcam-bilden ligger överst och kartan under, så
+kartan täcker aldrig filmen. Hela Livelox-inspelningen syns, inget skärs bort. Vill du ha både
+en YouTube-video och en kort video gör du dem efter varandra: skapa den ena, välj den andra
+och klicka på **Skapa videon** igen.
 
-1. Klicka på **Nästa** i steg 5, eller på **Kort video** till vänster.
+1. Välj **Reels för mobilen** i steg 5.
 2. Programmet har redan föreslagit några bitar: starten, några ställen i loppet och
-   målgången. Har du klistrat in sträcktider och valt dig själv (se **Visa placeringen under
-   loppet**) är bitarna de kontroller där du tappade mest och där du var snabbast.
-   Bitarna syns som lila streck under reglaget och i listan **Dina bitar**.
-3. Dra reglaget till något du vill ha med och klicka på **Ta med den här biten**. Biten blir
+   målgången. De syns som lila streck under **Bitar i den korta videon**. Har du klistrat in
+   sträcktider och valt dig själv (se **Visa placeringen under loppet**) är bitarna de
+   kontroller där du tappade mest och där du var snabbast.
+   Är du nöjd med förslaget kan du gå direkt till punkt 7.
+3. Vill du ändra bitarna, klicka på **Ändra bitar…**. En stor ruta öppnas.
+   Dra reglaget till något du vill ha med och klicka på **Ta med den här biten**. Biten blir
    8 sekunder lång och börjar 3 sekunder före det du pekade på.
 4. Klicka på **▶ Titta** för att se en bit, eller **✕** för att ta bort den. Den lilla
    telefonen till höger visar hur videon blir. Ångrar du dig, klicka på **Börja om med
    förslaget**.
 5. Överst i listan står hur lång videon blir, högst 60 sekunder. Är den full, ta bort en bit
    innan du lägger till en ny.
-6. Klicka på **Skapa kort video**. Den sparas bredvid den vanliga videon och heter som den,
-   med **_kort** på slutet (till exempel `OL-video_kort.mp4`). Det tar oftast en eller några
-   minuter.
-7. Klicka på **Titta** eller **Öppna mappen**. Skicka filen till mobilen och ladda upp den.
-   Skriv även här i beskrivningen var kartan kommer från.
+6. Klicka på **Klar** när du är nöjd med bitarna.
+7. Kontrollera var videon sparas. Den sparas bredvid den vanliga videon och heter som den,
+   med **_kort** på slutet (till exempel `OL-video_kort.mp4`). Klicka på **Ändra…** om du vill
+   spara den någon annanstans.
+8. Klicka på **Skapa videon**. Det tar oftast en eller några minuter.
+9. Klicka på **Titta på videon** eller **Öppna mappen**. Skicka filen till mobilen och ladda
+   upp den. Skriv även här i beskrivningen var kartan kommer från.
 
 ### Visa placeringen under loppet
 

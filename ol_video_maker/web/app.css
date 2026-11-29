@@ -368,7 +368,7 @@ textarea.paste::placeholder{color:#a49a80}
 .consent small{display:block;color:var(--muted);margin-top:2px}
 .frame .credit{white-space:nowrap}
 
-/* ---------- steg 6: kort video för mobilen ---------- */
+/* ---------- steg 5: kort video för mobilen (Reels) ---------- */
 .cliptl{position:relative;height:22px;border-radius:6px;background:#2a2a22;margin:2px 0 6px;flex:none}
 .cliptl .clip{position:absolute;top:3px;bottom:3px;border-radius:3px;background:var(--primary);border:1.5px solid #fff;cursor:pointer;padding:0}
 .cliptl .clip.on{background:var(--suggest);border-color:var(--suggest)}
@@ -409,4 +409,50 @@ textarea.paste::placeholder{color:#a49a80}
   .phone{width:72px;border-width:3px;border-radius:8px}
   .shortpanel{gap:10px}
   .shortpanel .box{padding:12px 14px}
+}
+
+/* ---------- steg 5: tre sorters video (Full HD, 4K, Reels) ---------- */
+.choices .fmt{padding:12px 16px;gap:14px}
+.fmt div span{display:block;line-height:1.4;font-size:13px}
+.fico{flex:none;border:3px solid #3b382d;border-radius:4px;background:#e9dfc6;position:relative}
+.fico.land{width:44px;height:27px}
+.fico.land::after{content:"";position:absolute;right:3px;top:3px;bottom:3px;width:11px;background:#9cc3a6;border-radius:1px}
+.fico.port{width:24px;height:40px;border-radius:5px;margin:0 10px}
+.fico.port::after{content:"";position:absolute;left:3px;right:3px;bottom:3px;height:14px;background:#9cc3a6;border-radius:1px}
+.fmt.on .fico{border-color:var(--primary)}
+.fmt:disabled .fico{opacity:.5}
+.more4k{margin-left:calc(33.3% + 7px);margin-right:calc(33.3% + 7px)}
+.bitbox{margin-top:8px;display:flex;gap:18px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 16px}
+.bitbox .phone{width:58px;border-width:3px;border-radius:7px}
+.bitbox .plbl{font-size:4.5px;left:3px;top:2px;padding:0 2px}
+.bitbox .pcred{display:none}
+.bitstrip{flex:1;min-width:0}
+.bitstrip .cliptl .clip{cursor:default}
+.bitinfo{font-size:13.5px;color:var(--muted);line-height:1.45;width:230px;flex:none}
+.bitinfo b{color:var(--text)}
+/* Rutan där man ändrar bitarna, över steg 5 (under felrutorna i #modal). */
+.picker{position:fixed;inset:0;background:rgba(42,42,34,.45);display:grid;place-items:center;z-index:9}
+.pickwin{width:min(1220px,96vw);height:min(760px,94vh);background:var(--bg);border-radius:14px;padding:18px 24px 20px;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.pickhead{display:flex;align-items:flex-start;gap:16px;flex:none}
+.pickhead>div{flex:1}
+.pickhead h2{font-size:22px;margin-bottom:4px}
+.pickhead .lead{margin-bottom:12px}
+.pickbody{flex:1;min-height:0;display:flex;flex-direction:column}
+@media (max-height:640px){
+  .pickwin{padding:12px 18px 14px}
+  .pickhead h2{font-size:18px}
+  .pickhead .lead{margin-bottom:6px;font-size:13px}
+}
+@media (max-height:640px){
+  /* Liten skärm: sammanfattningen tas bort så att Skapa-knappen syns utan att man rullar. */
+  .summary{display:none}
+  .choices .fmt{padding:6px 14px}
+  .fmt div span{font-size:12.5px;line-height:1.3}
+  .bitbox{padding:6px 14px}
+  .bitbox .phone{display:none}
+  .bitwhy{display:none}
+  .fmt b{font-size:16px}
+  #page .label{margin-top:12px}
+  .makerow{margin-top:10px}
+  .makerow .big{padding:10px 50px;font-size:19px}
 }
