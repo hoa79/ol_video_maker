@@ -27,26 +27,41 @@ def row(*cells):
 
 
 # Livelox-format: rubrik utan målkolumn, två rader per löpare, mp och dns längst ned.
-EXEMPEL = "\r\n".join([
-    row("Pl", "Name", "Time", "Time behind", "31", "", "32", "", "33", "", ""),
-    row("", "Club", "", "", "500 m", "", "300 m", "", "200 m", "", "100 m", ""),
-    row("1", "Anna Berg", "30:00", "−0:20", "10:00", "(2)", "8:00", "(1)", "7:00", "(1)",
-        "5:00", "(1)"),
-    row("", "OK Exempel", "", "", "10:00", "(2)", "18:00", "(1)", "25:00", "(1)", "30:00", "(1)"),
-    row("2", "Elias Holm", "30:20", "+0:20", "9:00", "(1)", "10:00", "(3)", "7:00", "(1)",
-        "4:20", "(1)"),
-    row("", "SK Påhitt", "", "", "9:00", "(1)", "19:00", "(2)", "26:00", "(2)", "30:20", "(2)"),
-    row("3", "Elias Hall", "34:00", "+4:00", "12:00", "(4)", "8:00", "(1)", "8:00", "(3)",
-        "6:00", "(3)"),
-    row("", "OK Exempel", "", "", "12:00", "(4)", "20:00", "(3)", "28:00", "(3)", "34:00", "(3)"),
-    row("4", "Cecilia Dahl", "1:02:05", "+32:05", "11:00", "(3)", "24:00", "(4)", "15:00", "(4)",
-        "12:05", "(4)"),
-    row("", "SK Påhitt", "", "", "11:00", "(3)", "35:00", "(4)", "50:00", "(4)", "1:02:05", "(4)"),
-    row(" ", "Gustav Lind", "mp", "", "8:00", "(1)", "", " ", "", " ", "5:00", "(1)"),
-    row("", "OK Exempel", "", "", "8:00", "(1)", "", " ", "24:00", " ", "29:00", " "),
-    row(" ", "Hanna Ny", "dns", "", "", " ", "", " ", "", " ", "", " "),
-    row("", "SK Påhitt", "", "", "", " ", "", " ", "", " ", "", " "),
-]) + "\r\n"
+# Tiderna räknas fram här ur påhittade sträcktider i sekunder (runda tal valda för testerna):
+# sammanlagda tider, placeringar och "Time behind" räknas ut, inget är kopierat från ett lopp.
+def _mmss(sec):
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def _exempel():
+    lengths = ["500 m", "300 m", "200 m", "100 m"]
+    ok = [("Ylva Mård", "OK Exempel", [600, 480, 420, 300]),
+          ("Jonte Kvist", "SK Påhitt", [540, 600, 420, 260]),
+          ("Jonte Kalm", "OK Exempel", [720, 480, 480, 360]),
+          ("Doris Fjäll", "SK Påhitt", [660, 1440, 900, 725])]
+    ok.sort(key=lambda r: sum(r[2]))
+    cum = {n: [sum(legs[:k + 1]) for k in range(4)] for n, _, legs in ok}
+    leg_pl = {n: [1 + sum(o[2][k] < legs[k] for o in ok) for k in range(4)] for n, _, legs in ok}
+    cum_pl = {n: [1 + sum(cum[o[0]][k] < cum[n][k] for o in ok) for k in range(4)] for n, _, _ in ok}
+    best, second = sum(ok[0][2]), sum(ok[1][2])
+    rows = [row("Pl", "Name", "Time", "Time behind", "31", "", "32", "", "33", "", ""),
+            row("", "Club", "", "", *[c for l in lengths for c in (l, "")])]
+    for pl, (name, club, legs) in enumerate(ok, 1):
+        behind = "−" + _mmss(second - best) if pl == 1 else "+" + _mmss(sum(legs) - best)
+        rows.append(row(str(pl), name, _mmss(sum(legs)), behind,
+                        *[c for k in range(4) for c in (_mmss(legs[k]), f"({leg_pl[name][k]})")]))
+        rows.append(row("", club, "", "",
+                        *[c for k in range(4) for c in (_mmss(cum[name][k]), f"({cum_pl[name][k]})")]))
+    # Felstämplad (saknar två sträckor) och ej startad.
+    rows += [row(" ", "Rune Sork", "mp", "", "8:00", "(1)", "", " ", "", " ", "5:00", "(1)"),
+             row("", "OK Exempel", "", "", "8:00", "(1)", "", " ", "24:00", " ", "29:00", " "),
+             row(" ", "Märta Lom", "dns", "", "", " ", "", " ", "", " ", "", " "),
+             row("", "SK Påhitt", "", "", "", " ", "", " ", "", " ", "", " ")]
+    return "\r\n".join(rows) + "\r\n"
+
+
+EXEMPEL = _exempel()
 
 
 class ParseTest(unittest.TestCase):
@@ -58,8 +73,8 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(sp.controls, ["31", "32", "33", "Mål"])
         self.assertEqual(sp.lengths, [500, 300, 200, 100])
         self.assertEqual([r.name for r in sp.runners],
-                         ["Anna Berg", "Elias Holm", "Elias Hall", "Cecilia Dahl", "Gustav Lind",
-                          "Hanna Ny"])
+                         ["Ylva Mård", "Jonte Kvist", "Jonte Kalm", "Doris Fjäll", "Rune Sork",
+                          "Märta Lom"])
         a = sp.runners[0]
         self.assertEqual((a.place, a.time, a.club, a.status), (1, 1800, "OK Exempel", "ok"))
         self.assertEqual(a.splits, [600, 1080, 1500, 1800])
@@ -87,8 +102,8 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(sp.lengths, [1.0, 1.0, 1.0, 1.0])
 
     def test_short_names(self):
-        self.assertEqual(S.short_names(["Anna Berg", "Elias Holm", "Elias Hall", "Kim"]),
-                         ["Anna B.", "Elias Ho.", "Elias Ha.", "Kim"])
+        self.assertEqual(S.short_names(["Ylva Mård", "Jonte Kvist", "Jonte Kalm", "Kim"]),
+                         ["Ylva M.", "Jonte Kv.", "Jonte Ka.", "Kim"])
 
     def test_ordinal(self):
         self.assertEqual([S.ordinal(n) for n in (1, 2, 3, 4, 11, 12, 21, 22, 101, 111)],
@@ -143,13 +158,13 @@ class SceneTest(unittest.TestCase):
     def test_names_only_with_consent(self):
         tr = PlacingTrack(self.sp, [0, 1, 2], me=3, consent=False)
         texts = self.texts(Scene(tr, 1280).at(900))
-        self.assertIn("3 Cecilia D.", texts)               # du visas alltid med namn
-        self.assertFalse(any("Anna" in t or "Elias" in t for t in texts))
+        self.assertIn("3 Doris F.", texts)               # du visas alltid med namn
+        self.assertFalse(any("Ylva" in t or "Jonte" in t for t in texts))
         self.assertIn("vid kontroll 31", texts)
         tr.consent = True
         texts = self.texts(Scene(tr, 1280).at(900))
-        self.assertTrue(any("Anna B." in t for t in texts))
-        self.assertTrue(any("Elias Ho." in t for t in texts))
+        self.assertTrue(any("Ylva M." in t for t in texts))
+        self.assertTrue(any("Jonte Kv." in t for t in texts))
 
     def test_without_me_no_panel(self):
         tr = PlacingTrack(self.sp, [0, 1, 2], me=None, consent=False)
@@ -159,7 +174,7 @@ class SceneTest(unittest.TestCase):
         self.assertEqual(sc.x0, 60)
         self.assertFalse(any(t.endswith(":a") or t.endswith(":e") for t in texts))
         self.assertFalse(any(it.slot == "gul" for it in items))
-        self.assertFalse(any("Anna" in t or "Elias" in t for t in texts))
+        self.assertFalse(any("Ylva" in t or "Jonte" in t for t in texts))
         self.assertIn("snabb", texts)
 
     def test_never_mp_text_and_max_8(self):
@@ -168,7 +183,7 @@ class SceneTest(unittest.TestCase):
             for txt in self.texts(Scene(tr, 1280).at(t)):
                 self.assertNotIn("mp", txt.lower().split())
                 self.assertNotIn("felst", txt.lower())
-                self.assertNotIn("Hanna", txt)               # ej startad syns aldrig
+                self.assertNotIn("Märta", txt)               # ej startad syns aldrig
         sc = Scene(PlacingTrack(self.sp, list(range(6)) * 3, me=0, consent=True), 1280)
         self.assertLessEqual(len(sc.shown), S.MAX_SHOWN)
 
@@ -176,7 +191,7 @@ class SceneTest(unittest.TestCase):
         tr = PlacingTrack(self.sp, [0, 1], me=2, consent=True)
         svg = svg_at(tr, 1280, 900)
         self.assertIn("<circle", svg)
-        self.assertIn("Elias Ha.", svg)
+        self.assertIn("Jonte Ka.", svg)
 
     def test_figures_raster(self):
         for kind in ("fast", "tired"):
@@ -195,7 +210,7 @@ class SceneTest(unittest.TestCase):
                 ass = f.read()
             self.assertIn("PlayResX: 1920", ass)
             self.assertIn("Dialogue:", ass)
-            self.assertIn("Cecilia D.", ass)
+            self.assertIn("Doris F.", ass)
             self.assertIn("ass=filename=", band.overlays)
             self.assertGreater(band.events, 10)
         finally:
@@ -210,7 +225,7 @@ class LiveloxTimeTest(unittest.TestCase):
         self.sp = S.parse(EXEMPEL)
 
     def test_finish_in_film_is_finish_in_line(self):
-        # Elias Hall: 34:00 i Livelox. I filmen går start -> mål bara 32:00 (t.ex. starten
+        # Jonte Kalm: 34:00 i Livelox. I filmen går start -> mål bara 32:00 (t.ex. starten
         # synkad lite sent). Vid målgången i filmen ska han ändå stå i mål.
         tr = PlacingTrack(self.sp, [0, 1], me=2, consent=True, race_start=100.0,
                           race_end=100.0 + 32 * 60)
@@ -243,7 +258,7 @@ class LiveloxTimeTest(unittest.TestCase):
     def test_band_follows_livelox_time(self):
         tmp = tempfile.mkdtemp()
         try:
-            # Filmen: start vid 0 s, målgång vid 1000 s. Elias Hall har 34:00 = 2040 s.
+            # Filmen: start vid 0 s, målgång vid 1000 s. Jonte Kalm har 34:00 = 2040 s.
             tr = PlacingTrack(self.sp, [0], me=2, consent=True, race_start=0.0,
                               race_end=1000.0)
             build_band(tr, tmp, 1, 1280, 990.0, 10.0, 3, [], lambda v: v)
@@ -283,7 +298,7 @@ class RenderTest(unittest.TestCase):
     def test_render_with_placing(self):
         sp = S.parse(EXEMPEL)
         out = os.path.join(self.tmp, "placering.mp4")
-        # Lopptid 11:40 när videon börjar: Elias Hall springer sträcka 2 (4:a -> 3:a).
+        # Lopptid 11:40 när videon börjar: Jonte Kalm springer sträcka 2 (4:a -> 3:a).
         tr = PlacingTrack(sp, [0, 1, 3, 4], me=2, consent=True, race_start=-700.0)
         render(Job([self.hc], self.ll, out, lead_in=0, placing=tr))
         info = json.loads(subprocess.run(
@@ -340,11 +355,11 @@ class WebPlacingTest(unittest.TestCase):
         self.assertIsNone(pl["me"])
         self.assertFalse(pl["runners"][5]["selectable"])
         # Vem är du? -> topp 5 + du väljs och namnet sparas till nästa gång
-        self.post("set_me", {"name": "Cecilia Dahl"})
+        self.post("set_me", {"name": "Doris Fjäll"})
         pl = self.snap()["placing"]
         self.assertEqual(pl["meIndex"], 3)
         self.assertEqual(pl["shown"], [0, 1, 2, 4])
-        self.assertEqual(S.load_me(), "Cecilia Dahl")
+        self.assertEqual(S.load_me(), "Doris Fjäll")
         self.assertTrue(pl["saved"])
         # Högst 8 (här fel om man försöker välja den som inte startat)
         self.post("set_shown", {"shown": [0, 5]})
@@ -367,13 +382,13 @@ class WebPlacingTest(unittest.TestCase):
         with urllib.request.urlopen(f"{self.base}/api/placing_svg?t=700&lw=640&k="
                                     f"{self.server.token}", timeout=30) as r:
             svg = json.loads(r.read())["svg"]
-        self.assertIn("Anna B.", svg)
+        self.assertIn("Ylva M.", svg)
         self.post("set_under", {"what": "none"})
         self.assertFalse(self.snap()["placingOn"])
 
     def test_too_many(self):
         self.post("set_splits", {"text": EXEMPEL})
-        self.post("set_me", {"name": "Anna Berg"})
+        self.post("set_me", {"name": "Ylva Mård"})
         r = self.post("set_shown", {"shown": [1, 2, 3, 4]})
         self.assertNotIn("error", r)
         self.assertEqual(len(self.snap()["placing"]["shown"]), 4)

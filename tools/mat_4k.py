@@ -54,11 +54,13 @@ if a.band != "ingen":
     hr = load_fit(a.fit) if a.fit else None
     total = sum(core.probe(f).duration for f in a.headcam)
     if a.band == "placering":
-        sys.path.insert(0, os.path.join(a.repo, "tests"))
         from ol_video_maker import splits as S
         from ol_video_maker.placing_video import PlacingTrack
-        from test_placing import EXEMPEL  # påhittade namn, riktiga tider (ca 30-60 min)
-        extra["placing"] = PlacingTrack(S.parse(EXEMPEL), [0, 1, 2, 4], me=3, consent=True,
+        # Helt påhittade sträcktider (ca 30 min), framräknade av tools/readme_bilder/gen_strecktider.py.
+        tsv = os.path.join(a.repo, "tools", "readme_bilder", "strecktider_paahittade.tsv")
+        with open(tsv, encoding="utf-8") as f:
+            sp = S.parse(f.read())
+        extra["placing"] = PlacingTrack(sp, [0, 1, 2, 4], me=3, consent=True,
                                         race_start=a.start - 900)
     elif a.band == "puls":
         from ol_video_maker.pulse_video import PulseTrack

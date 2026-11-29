@@ -1,6 +1,6 @@
 """Användning: python gen_map.py <demomapp> strecktider_paahittade.tsv
 
-Ritar en påhittad orienteringskarta (ingen riktig terräng) och en bana med 13 kontroller."""
+Ritar en påhittad orienteringskarta (ingen riktig terräng) och banan ur sträcktidernas sträcklängder."""
 import json, math, os, random, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
