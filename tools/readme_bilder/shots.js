@@ -49,6 +49,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const j = JSON.parse(txt);
     const fix = (s) => s && s.startsWith('/') ? FAKE_DIR + '\\' + path.basename(s) : s;
     j.output = fix(j.output);
+    if (j.short) j.short.output = fix(j.short.output);
     if (j.render) j.render.path = fix(j.render.path);
     if (global.PATCH) global.PATCH(j);
     r.fulfill({json: j});
@@ -126,11 +127,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await shot('steg5_skapa_videon');
   global.PATCH = null;
   await sleep(1500);
-  // Steg 6
-  await show(7);
+  // Steg 5 med Reels för mobilen (förslaget på bitar visas under valen)
+  await api('set_quality', {q: 3});
   await api('short_show', {});
-  await sleep(1500);
-  await shot('steg6_kort_video');
+  await sleep(2500);
+  await show(6);
+  await sleep(2000);
+  await shot('steg5_reels');
+  await api('set_quality', {q: 1});
 
   await b.close();
   srv.kill();
