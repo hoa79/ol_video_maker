@@ -1,8 +1,18 @@
 ## Nyheter i den här versionen
 
-1. **Kort video för mobilen:** ett nytt frivilligt steg 6 gör en video på högst 1 minut i
-   stående format för TikTok, Instagram och Reels. Programmet föreslår bitar (start,
-   kontroller och målgång) och du lägger till eller tar bort bitar själv.
+1. **Alla videoval i steg 5:** i steg 5 väljer du **Full HD**, **4K** eller **Reels för
+   mobilen** och trycker på **Skapa videon**. Det finns inget steg 6 längre. Vill du ändra
+   bitarna i den korta videon trycker du på **Ändra bitar…**.
+2. **Hela kartan i den korta videon:** i Reels-videon syns hela Livelox-kartan, och kartan
+   är större än förut.
+3. **Nya bilder på framsidan:** bilderna på projektets sida på GitHub visar hur programmet
+   ser ut nu.
+
+## Från v0.7.0-beta
+
+1. **Kort video för mobilen:** en video på högst 1 minut i stående format för TikTok,
+   Instagram och Reels. Programmet föreslår bitar (start, kontroller och målgång) och du
+   lägger till eller tar bort bitar själv.
 2. **Klocka ovanför filmen:** en klocka visar tiden sedan start. Den blir grön och stannar
    när du går i mål, och videon fortsätter 5 sekunder efter målgången så att du ser den
    stanna. Vill du inte ha klockan tar du bort krysset i steg 1.
