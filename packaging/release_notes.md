@@ -3,6 +3,14 @@
 1. **Kort video för mobilen:** ett nytt frivilligt steg 6 gör en video på högst 1 minut i
    stående format för TikTok, Instagram och Reels. Programmet föreslår bitar (start,
    kontroller och målgång) och du lägger till eller tar bort bitar själv.
+2. **Klocka ovanför filmen:** en klocka visar tiden sedan start. Den blir grön och stannar
+   när du går i mål, och videon fortsätter 5 sekunder efter målgången så att du ser den
+   stanna. Vill du inte ha klockan tar du bort krysset i steg 1.
+3. **Placeringen stämmer bättre:** tiderna på placeringslinjen kommer från sträcktiderna i
+   Livelox, så du står i mål precis när du går i mål i filmen. En rad längst ner förklarar
+   figurerna (snabb och trött).
+4. **Synka farten:** väljer du Höjd och fart synkar du klockan mot farten, på samma sätt som
+   för pulsen.
 
 ## Från v0.6.0-beta
 
@@ -37,7 +45,7 @@ Utförlig hjälp: [installationsguiden](https://github.com/hoa79/ol_video_maker/
 2. Högerklicka på zip-filen, välj **Extrahera alla** och klicka på **Extrahera**.
 3. Öppna mappen **OL Video Maker** och dubbelklicka på **OL Video Maker.exe**.
 4. Visar Windows "Windows skyddade datorn"? Klicka på **Mer information** och sedan **Kör ändå**.
-5. Godkänn villkoren första gången. Följ sedan de fem stegen i programmet. Hjälp finns i **Guide.html** i mappen.
+5. Godkänn villkoren första gången. Följ sedan stegen i programmet. Hjälp finns i **Guide.html** i mappen.
 
 ## Filer
 
