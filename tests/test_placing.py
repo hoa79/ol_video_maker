@@ -203,7 +203,7 @@ class SceneTest(unittest.TestCase):
 
 
 class LiveloxTimeTest(unittest.TestCase):
-    """Alla tider i placeringslinjen kommer från sträcktiderna (simons felrapport: i mål i
+    """Alla tider i placeringslinjen kommer från sträcktiderna (en användares felrapport: i mål i
     filmen men pricken stod mellan två kontroller)."""
 
     def setUp(self):
