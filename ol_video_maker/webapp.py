@@ -14,8 +14,8 @@ Guiden har fem steg:
        mot pulskurvan, med höjd och fart mot fartkurvan
 3. Välj slutet
 4. Titta på en provbit
-5. Skapa videon
-6. Kort video för mobilen (frivilligt): välj bitar till en stående video på ca 1 minut
+5. Skapa videon: Full HD, 4K eller Reels för mobilen (en stående video på ca 1 minut,
+   bitarna väljs i en ruta)
 
 Sidan (web/index.html, app.css, app.js) frågar servern efter läget med /api/state och
 skickar knapptryck till /api/<åtgärd>. Bilder ur filmerna hämtas med /frame och /play.
@@ -267,7 +267,8 @@ class State:
         self.hc_flip = False
         self.livelox_width = DEFAULT_LIVELOX_WIDTH
         self.output = ""
-        self.quality = 1
+        self.quality = 1  # 1 = Full HD, 2 = 4K, 3 = kort video för mobilen (Reels)
+        self.short_output: Optional[str] = None  # None = bredvid videon, som OL-video_kort.mp4
         # 4K görs med kamerans bildfrekvens. "Snabbare" under "Fler val för 4K" ger halva
         # (t.ex. 30 i stället för 60 bilder/s), som går mycket snabbare att skapa.
         self.fast4k = False
@@ -290,9 +291,10 @@ class State:
         # Villkoren (ansvarsfriskrivningen) måste godkännas innan programmet används.
         self.terms_accepted = villkor.is_accepted()
         self.quit_requested = False
-        # Kort video (steg 6): bitarna. None = inget förval gjort än för de här filmerna.
+        # Kort video (Reels i steg 5): bitarna. None = inget förval gjort än för de här filmerna.
         self.clips: Optional[List[Clip]] = None
         self.clips_key: Optional[tuple] = None  # start, slut och sträcktider när förvalet gjordes
+        self.clips_suggested = False  # bitarna är förvalet (inget tillagt eller borttaget)
 
     # --- läget som JSON ---
     def snapshot(self) -> Dict[str, Any]:
@@ -519,6 +521,7 @@ class State:
                         self.clips = None
                         folder = os.path.dirname(tl.clips[0].path)
                         self.output = os.path.join(folder, "OL-video.mp4")
+                        self.short_output = None
                     else:
                         self.ll_info, self.ll_tl = infos[0], tl
                         self.ll_sync = None
@@ -707,7 +710,8 @@ class State:
 
     def set_quality(self, body) -> Dict[str, Any]:
         if not self.running:
-            self.quality = 2 if int(body["q"]) == 2 else 1
+            q = int(body["q"])
+            self.quality = q if q in (1, 2, 3) else 1
         return {}
 
     def set_fast(self, body) -> Dict[str, Any]:
@@ -716,15 +720,23 @@ class State:
         return {}
 
     def set_output(self, body) -> Dict[str, Any]:
-        self.output = str(body["path"])
+        path = str(body["path"])
+        if body.get("short"):
+            self.short_output = path or None
+        else:
+            self.output = path
         return {}
 
-    def pick_output(self, _body) -> Dict[str, Any]:
-        cur = self.output
+    def pick_output(self, body) -> Dict[str, Any]:
+        short = bool((body or {}).get("short"))
+        cur = self.short_info()["output"] if short else self.output
         f = self.dialogs.call(lambda tk: ask_save(tk, "Spara videon som", [("MP4-video", "*.mp4")],
                                                   cur))
         if f:
-            self.output = ensure_mp4(f)
+            if short:
+                self.short_output = ensure_mp4(f)
+            else:
+                self.output = ensure_mp4(f)
         return {}
 
     def open_help(self, body) -> Dict[str, Any]:
@@ -766,6 +778,8 @@ class State:
         return {}
 
     def make(self, body) -> Dict[str, Any]:
+        if self.quality == 3:
+            return self.make_short(body)
         out = ensure_mp4(str(body.get("path") or self.output))
         if not out:
             return {"error": {"title": "Var ska videon sparas?",
@@ -793,7 +807,7 @@ class State:
                            speed_key=speed_key, length=length, mode=mode, estimate=est)
         return {}
 
-    # --- kort video för mobilen (steg 6) ---
+    # --- kort video för mobilen (Reels, ett av valen i steg 5) ---
     def _short_end(self) -> float:
         return self.end_time if self.end_time is not None else self.hc_tl.duration
 
@@ -811,11 +825,12 @@ class State:
                           for i, c in enumerate(clips)],
                 "total": short_video.total(clips), "max": short_video.MAX_SECONDS,
                 "clipSeconds": short_video.CLIP_SECONDS, "maxClips": short_video.MAX_CLIPS,
-                "output": short_video.short_path(self.output) if self.output else "",
-                "estimate": est}
+                "output": self.short_output or (short_video.short_path(self.output)
+                                                if self.output else ""),
+                "estimate": est, "suggested": self.clips_suggested}
 
     def short_show(self, _body) -> Dict[str, Any]:
-        """Steg 6 visas: gör ett förval om det inte finns något, eller om starten, målgången
+        """Reels väljs i steg 5: gör ett förval om det inte finns något, eller om starten, målgången
         eller sträcktiderna har ändrats sedan förra förvalet (då stämmer bitarna inte längre)."""
         with self.lock:
             if self._ready_for_video() and (self.clips is None or self.clips_key != self._short_key()):
@@ -832,6 +847,7 @@ class State:
             me = None
         self.clips = short_video.suggest(self.hc_sync, self._short_end(), self.hc_tl.duration,
                                          self.splits, me)
+        self.clips_suggested = True
 
     def short_reset(self, _body) -> Dict[str, Any]:
         with self.lock:
@@ -848,7 +864,10 @@ class State:
             t = float(body["t"])
             # Biten börjar lite före det man pekat på, så att man hinner se vad som händer.
             clip = Clip(t - 3.0, short_video.CLIP_SECONDS, "")
-            if not short_video.add_clip(self.clips, clip, 0.0, self.hc_tl.duration):
+            added = short_video.add_clip(self.clips, clip, 0.0, self.hc_tl.duration)
+            if added:
+                self.clips_suggested = False
+            else:
                 left = short_video.MAX_SECONDS - short_video.total(self.clips)
                 if left < 2 or len(self.clips) >= short_video.MAX_CLIPS:
                     return {"error": {"title": "Den korta videon är full",
@@ -863,21 +882,25 @@ class State:
             i = int(body["i"])
             if not self.running and self.clips and 0 <= i < len(self.clips):
                 del self.clips[i]
+                self.clips_suggested = False
         return {}
 
     def make_short(self, body) -> Dict[str, Any]:
         with self.lock:
             if self.running or not self._ready_for_video() or not self.clips:
                 return {}
+            path = ensure_mp4(str(body.get("path") or ""))
+            if path and path != self.short_info()["output"]:
+                self.short_output = path
             if not self.output:
                 folder = os.path.dirname(self.hc_tl.clips[0].path)
                 self.output = os.path.join(folder, "OL-video.mp4")
-            out = short_video.short_path(self.output)
+            out = self.short_info()["output"]
         if os.path.exists(out) and not body.get("overwrite"):
             return {"confirm": {"title": "Filen finns redan",
                                 "text": f"{os.path.basename(out)} finns redan.",
                                 "question": "Vill du ersätta den?", "yes": "Ersätt",
-                                "action": "make_short", "body": {"overwrite": True}}}
+                                "action": "make_short", "body": {"path": out, "overwrite": True}}}
         with self.lock:
             # Kontrollernas namn kommer från sträcktiderna, då anges även de som källa.
             from_splits = any(c.name.startswith("Kontroll") for c in self.clips)
@@ -982,7 +1005,7 @@ class State:
 
     # --- tidsuppskattning i steg 5 ---
     def _mode(self) -> str:
-        return "1" if self.quality == 1 else ("2f" if self.fast4k and self._can_fast() else "2")
+        return "1" if self.quality in (1, 3) else ("2f" if self.fast4k and self._can_fast() else "2")
 
     def _mode_fps(self, mode: str) -> Optional[str]:
         """Bildfrekvensen för ett läge (None = kamerans)."""

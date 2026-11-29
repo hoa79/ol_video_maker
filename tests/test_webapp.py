@@ -136,9 +136,11 @@ class WebAppTest(unittest.TestCase):
         self.assertEqual(names[0], "Start")
         self.assertEqual(names[-1], "Målgång")
         self.assertTrue(sh["output"].endswith("OL-video_kort.mp4"))
+        self.assertTrue(sh["suggested"])
         n = len(sh["clips"])
         sh = self.post("short_remove", {"i": 1})["state"]["short"]
         self.assertEqual(len(sh["clips"]), n - 1)
+        self.assertFalse(sh["suggested"])
         # Samma ställe en gång till: biten finns redan.
         r = self.post("short_add", {"t": 4.0})
         self.assertIn("error", r)
@@ -146,6 +148,21 @@ class WebAppTest(unittest.TestCase):
         self.post("mark", {"what": "hc", "t": 3.0})
         sh = self.post("short_show", {})["state"]["short"]
         self.assertAlmostEqual(sh["clips"][0]["start"], 2.0)
+        self.assertTrue(sh["suggested"])
+
+    def test_reels_choice_and_own_path(self):
+        """Reels är det tredje valet i steg 5 och har ett eget filnamn, som går att ändra."""
+        st = self.post("set_quality", {"q": 3})["state"]
+        self.assertEqual(st["quality"], 3)
+        self.assertEqual(self.post("set_quality", {"q": 7})["state"]["quality"], 1)
+        self.post("set_output", {"path": os.path.join("mapp", "OL-video.mp4")})
+        st = self.post("set_output", {"path": os.path.join("mapp", "mobil.mp4"), "short": True})["state"]
+        self.assertEqual(st["output"], os.path.join("mapp", "OL-video.mp4"))
+        self.assertEqual(st["short"]["output"], os.path.join("mapp", "mobil.mp4"))
+        # Tom ruta: tillbaka till filen bredvid videon.
+        st = self.post("set_output", {"path": "", "short": True})["state"]
+        self.assertEqual(st["short"]["output"], os.path.join("mapp", "OL-video_kort.mp4"))
+        self.post("set_quality", {"q": 1})
 
     def test_terrain_from_fit(self):
         from ol_video_maker.fitfile import write_fit
@@ -276,6 +293,7 @@ class VillkorTest(WebAppTest):
     # Testerna i WebAppTest kräver godkännande; de körs redan där.
     test_load_mark_and_frame = None
     test_short_video_clips = None
+    test_reels_choice_and_own_path = None
 
 
 if __name__ == "__main__":

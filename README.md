@@ -17,7 +17,7 @@ Under videon kan du i stället visa **höjd och fart** eller **pulsen** från kl
 
 ## Så ser programmet ut
 
-Programmet är en guide i fem steg, och ett frivilligt sjätte steg för en kort video till mobilen.
+Programmet är en guide i fem steg. I sista steget väljer du Full HD, 4K eller en kort video för mobilen (Reels).
 Bilderna visar en påhittad demofilm, en egenritad karta, en påhittad klockfil och påhittade namn.
 Texterna "Karta: Livelox" och "Karta och sträcktider: Livelox" visar var källan anges i en riktig video.
 
@@ -25,8 +25,8 @@ Texterna "Karta: Livelox" och "Karta och sträcktider: Livelox" visar var källa
 |---|---|
 | **1. Välj filmer** och välj vad som visas under videon<br>![Steg 1: välj filmer](docs/bilder/steg1_valj_filmer.jpg) | **1. Placering (frivilligt):** klistra in sträcktiderna från Livelox och välj vilka som syns<br>![Steg 1: placering](docs/bilder/steg1_placering.jpg) |
 | **2. Synka starten:** visa var starten är i båda filmerna<br>![Steg 2: synka starten](docs/bilder/steg2_synka_starten.jpg) | **3. Välj målgång:** var videon ska sluta<br>![Steg 3: välj målgång](docs/bilder/steg3_malgang.jpg) |
-| **4. Titta på provbit:** kolla att kartan följer med<br>![Steg 4: provbit](docs/bilder/steg4_provbit.jpg) | **5. Skapa videon:** välj Full HD eller 4K och tryck på knappen<br>![Steg 5: skapa videon](docs/bilder/steg5_skapa_videon.jpg) |
-| **6. Kort video (frivilligt):** cirka en minut i stående format för mobilen<br>![Steg 6: kort video](docs/bilder/steg6_kort_video.jpg) | |
+| **4. Titta på provbit:** kolla att kartan följer med<br>![Steg 4: provbit](docs/bilder/steg4_provbit.jpg) | **5. Skapa videon:** välj Full HD, 4K eller Reels och tryck på knappen<br>![Steg 5: skapa videon](docs/bilder/steg5_skapa_videon.jpg) |
+| **5. Reels för mobilen:** cirka en minut i stående format, med bitar som du kan ändra<br>![Steg 5: Reels för mobilen](docs/bilder/steg5_reels.jpg) | |
 
 👉 **Ny användare? Börja med [installationsguiden](docs/INSTALLERA.md).**
 Sedan visar [steg-för-steg-guiden](docs/GUIDE.md) hur du spelar in Livelox och gör din video.
@@ -43,7 +43,7 @@ Programmets villkor finns i [VILLKOR.md](docs/VILLKOR.md).
    och skapa videon.
    Vill du visa pulsen, höjd och fart från din Garmin-klocka eller din placering under loppet?
    Välj det under **Under videon** i steg 1 (frivilligt).
-4. Vill du också ha en kort video för mobilen? Gör den i steg 6 (frivilligt).
+4. Vill du också ha en kort video för mobilen? Välj **Reels för mobilen** i steg 5 och skapa den.
 
 ## Dela programmet med kompisar
 

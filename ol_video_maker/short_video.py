@@ -1,6 +1,6 @@
 """Kort video för mobilen: ca 1 minut i stående format (9:16) för TikTok, Instagram och Reels.
 
-Användaren väljer själv bitarna ur loppet (steg 6). Programmet föreslår ett förval: starten,
+Användaren väljer själv bitarna ur loppet (Reels i steg 5). Programmet föreslår ett förval: starten,
 några kontroller och målgången. Varje bit skapas för sig och bitarna fogas sedan ihop utan
 att kodas om. Då behöver ffmpeg bara öppna en headcam-fil i taget (4K-avkodning på
 grafikkortet tål inte många filer samtidigt), och förloppet blir jämnt.
