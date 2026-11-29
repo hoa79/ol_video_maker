@@ -4,20 +4,29 @@ Ett gratis program som gör en YouTube-video av din headcam-film (till exempel G
 och en skärminspelning från Livelox. Headcam-filmen är huvudbilden till vänster och
 Livelox-kartan visas i en egen kolumn till höger, så kartan täcker aldrig headcam-bilden.
 
-Allt körs på din egen dator. Den färdiga videon är 1920x1080, H.264 och AAC, som passar YouTube.
+Allt körs på din egen dator. Den färdiga videon är Full HD (1920x1080) eller 4K, H.264 och AAC,
+som passar YouTube.
 
-![Så blir videon: headcam-filmen till vänster, kartan med vägvalet till höger och pulsen som ett band nederst](docs/bilder/video.jpg)
+![Så blir videon: headcam-filmen till vänster, kartan med vägvalet till höger, en klocka med tid sedan start överst och placeringen under loppet nederst](docs/bilder/video.jpg)
 
-## Så ser programmet ut
-
-Programmet är en guide i fem steg. Bilderna visar en påhittad demofilm, karta och puls.
-Texten "Karta: Livelox" visar var källan anges i en riktig video.
+Under videon kan du i stället visa **höjd och fart** eller **pulsen** från klockan:
 
 | | |
 |---|---|
-| **1. Välj filmer** och, om du vill, filen från klockan<br>![Steg 1: välj filmer](docs/bilder/steg1_valj_filmer.jpg) | **2. Synka starten:** visa var starten är i båda filmerna<br>![Steg 2: synka starten](docs/bilder/steg2_synka_starten.jpg) |
-| **2. Synka pulsen:** programmet föreslår var loppet startar<br>![Steg 2: synka pulsen](docs/bilder/steg2_synka_pulsen.jpg) | **3. Välj målgång:** var videon ska sluta<br>![Steg 3: välj målgång](docs/bilder/steg3_malgang.jpg) |
-| **4. Titta på provbit:** kolla att kartan följer med<br>![Steg 4: provbit](docs/bilder/steg4_provbit.jpg) | **5. Skapa videon:** välj Full HD eller 4K och tryck på knappen<br>![Steg 5: klart](docs/bilder/steg5_klar.jpg) |
+| ![Höjd och fart under videon: höjdkurvan färgad efter farten och en löpare som visar var du är](docs/bilder/video_hojd_fart.jpg) | ![Pulsen under videon: pulskurvan och aktuell puls](docs/bilder/video_puls.jpg) |
+
+## Så ser programmet ut
+
+Programmet är en guide i fem steg, och ett frivilligt sjätte steg för en kort video till mobilen.
+Bilderna visar en påhittad demofilm, en egenritad karta, en påhittad klockfil och påhittade namn.
+Texterna "Karta: Livelox" och "Karta och sträcktider: Livelox" visar var källan anges i en riktig video.
+
+| | |
+|---|---|
+| **1. Välj filmer** och välj vad som visas under videon<br>![Steg 1: välj filmer](docs/bilder/steg1_valj_filmer.jpg) | **1. Placering (frivilligt):** klistra in sträcktiderna från Livelox och välj vilka som syns<br>![Steg 1: placering](docs/bilder/steg1_placering.jpg) |
+| **2. Synka starten:** visa var starten är i båda filmerna<br>![Steg 2: synka starten](docs/bilder/steg2_synka_starten.jpg) | **3. Välj målgång:** var videon ska sluta<br>![Steg 3: välj målgång](docs/bilder/steg3_malgang.jpg) |
+| **4. Titta på provbit:** kolla att kartan följer med<br>![Steg 4: provbit](docs/bilder/steg4_provbit.jpg) | **5. Skapa videon:** välj Full HD eller 4K och tryck på knappen<br>![Steg 5: skapa videon](docs/bilder/steg5_skapa_videon.jpg) |
+| **6. Kort video (frivilligt):** cirka en minut i stående format för mobilen<br>![Steg 6: kort video](docs/bilder/steg6_kort_video.jpg) | |
 
 👉 **Ny användare? Börja med [installationsguiden](docs/INSTALLERA.md).**
 Sedan visar [steg-för-steg-guiden](docs/GUIDE.md) hur du spelar in Livelox och gör din video.
@@ -32,8 +41,9 @@ Programmets villkor finns i [VILLKOR.md](docs/VILLKOR.md).
 2. Spela in Livelox-uppspelningen av ditt lopp på skärmen (guiden, del B).
 3. Följ de fem stegen i programmet: välj filmer, synka starten, välj slutet, titta på en provbit
    och skapa videon.
-   Vill du visa pulsen från din Garmin-klocka eller din placering under loppet? Välj det under
-   **Under videon** i steg 1 (frivilligt).
+   Vill du visa pulsen, höjd och fart från din Garmin-klocka eller din placering under loppet?
+   Välj det under **Under videon** i steg 1 (frivilligt).
+4. Vill du också ha en kort video för mobilen? Gör den i steg 6 (frivilligt).
 
 ## Dela programmet med kompisar
 
