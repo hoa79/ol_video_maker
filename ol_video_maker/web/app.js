@@ -1417,7 +1417,7 @@ function stripMarks(el) {
 }
 
 const CHOICES = [
-  {q: 1, name: "Full HD", text: "För YouTube · hela loppet", icon: "land"},
+  {q: 1, name: "Full HD", text: "YouTube · hela loppet", icon: "land"},
   {q: 2, name: "4K", text: "Skarpast · hela loppet", icon: "land"},
   {q: 3, name: "Reels för mobilen", text: "Stående · ca 1 minut", icon: "port"},
 ];
@@ -1518,7 +1518,8 @@ const CreatePage = {
     const out = reels ? sh.output : S.output;
     if (document.activeElement !== this.path) this.path.value = out;
     this.makeBtn.disabled = S.running || (reels && !sh.clips.length);
-    const finished = ["make", "short"].includes(S.render.kind) && S.render.ok === true && !S.running;
+    // Klar gäller bara den sorts video som är vald nu (byter man sort börjar man om).
+    const finished = S.render.kind === (reels ? "short" : "make") && S.render.ok === true && !S.running;
     // När videon är klar är "Titta på videon" huvudknappen och Skapa videon tonas ner.
     this.makeBtn.className = finished ? "big second" : "big";
     this.done.hidden = !finished;
@@ -1545,8 +1546,7 @@ const ShortPicker = {
       h("div", {class: "pickwin"},
         h("div", {class: "pickhead"}, h("div", {},
           h("h2", {}, "Bitar i den korta videon"),
-          h("p", {class: "lead"}, "Bläddra i loppet och tryck på ", h("b", {}, "Ta med den här biten"), ". Ta bort bitar med ✕.")),
-          h("button", {class: "ghost lg", title: "Stäng (Esc)", onclick: () => this.close()}, "✕ Stäng")),
+          h("p", {class: "lead"}, "Bläddra i loppet och tryck på ", h("b", {}, "Ta med den här biten"), ". Ta bort bitar med ✕."))),
         root));
     document.body.append(this.el);
     this.isOpen = true;

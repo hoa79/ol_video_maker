@@ -14,8 +14,8 @@ Guiden har fem steg:
        mot pulskurvan, med höjd och fart mot fartkurvan
 3. Välj slutet
 4. Titta på en provbit
-5. Skapa videon
-6. Kort video för mobilen (frivilligt): välj bitar till en stående video på ca 1 minut
+5. Skapa videon: Full HD, 4K eller Reels för mobilen (en stående video på ca 1 minut,
+   bitarna väljs i en ruta)
 
 Sidan (web/index.html, app.css, app.js) frågar servern efter läget med /api/state och
 skickar knapptryck till /api/<åtgärd>. Bilder ur filmerna hämtas med /frame och /play.
