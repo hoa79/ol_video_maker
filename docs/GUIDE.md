@@ -223,8 +223,8 @@ Du kan alltid klicka på **Tillbaka** och ändra.
 ### Kort video för mobilen (frivilligt)
 
 Steg 6 gör en kort video på högst 1 minut i stående format (9:16) för TikTok, Instagram och
-Reels. Headcam-bilden ligger överst och kartan under, så kartan täcker aldrig filmen. Du kan
-göra den före eller efter den vanliga videon.
+Reels. Headcam-bilden ligger överst och kartan under, så kartan täcker aldrig filmen. Hela
+Livelox-inspelningen syns, inget skärs bort. Du kan göra den före eller efter den vanliga videon.
 
 1. Klicka på **Nästa** i steg 5, eller på **Kort video** till vänster.
 2. Programmet har redan föreslagit några bitar: starten, några ställen i loppet och

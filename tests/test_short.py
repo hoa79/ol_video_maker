@@ -1,11 +1,12 @@
 """Kort video för mobilen (stående 9:16): förval, bitar och själva videon."""
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 
 from ol_video_maker.core import VideoMakerError
-from ol_video_maker.short_video import (MAX_SECONDS, Clip, ShortJob, add_clip,
+from ol_video_maker.short_video import (BOTTOM_Y, MAP_Y, MAX_SECONDS, Clip, ShortJob, add_clip,
                                         label, render_short, short_path, suggest, total)
 from ol_video_maker.splits import Runner, Splits
 
@@ -98,13 +99,33 @@ class RenderShort(unittest.TestCase):
         self.assertGreater(r, 180); self.assertLess(g, 80)
         r, g, b = pixel(out, 1.0, 540, 1200)
         self.assertGreater(g, 90); self.assertLess(r, 60)
-        # Kartan fyller hela bredden, även i kanterna (inga svarta fält).
+        # Kartan fyller hela rutan, även i kanterna (inga svarta fält): den suddiga kopian.
         for x, y in ((4, 800), (1075, 1600)):
             r, g, b = pixel(out, 1.0, x, y)
-            self.assertGreater(g, 90, (x, y))
+            self.assertGreater(g, 60, (x, y))
         # Andra kapitlet (blå) syns i sista biten.
         r, g, b = pixel(out, 5.0, 540, 400)
         self.assertGreater(b, 180); self.assertLess(r, 60)
+
+    def test_whole_tall_recording_is_visible(self):
+        """En smal, hög Livelox-inspelning (som guiden föreslår) beskärs inte: både översta och
+        nedersta kanten syns, och sidorna fylls med en suddig, mörkare kopia."""
+        tall = os.path.join(self.tmp, "hog.mp4")
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "color=c=green:size=320x540:rate=30:duration=10,"
+                        "drawbox=x=0:y=0:w=iw:h=20:color=yellow:t=fill,"
+                        "drawbox=x=0:y=ih-20:w=iw:h=20:color=yellow:t=fill",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", tall],
+                       check=True)
+        out = os.path.join(self.tmp, "kort.mp4")
+        job = ShortJob(headcam_files=[self.hc1], livelox_file=tall, output_file=out,
+                       clips=[Clip(0.5, 2, "Start")], headcam_sync=1, livelox_sync=0)
+        render_short(job)
+        for y in (MAP_Y + 10, BOTTOM_Y - 10):          # gula kanterna överst och nederst syns
+            r, g, b = pixel(out, 1.0, 540, y)
+            self.assertGreater(r, 180, y); self.assertGreater(g, 180, y)
+        r, g, b = pixel(out, 1.0, 20, (MAP_Y + BOTTOM_Y) // 2)   # sidan: mörkare kopia
+        self.assertLess(g, 120); self.assertGreater(g, 30)
 
     def test_too_long(self):
         job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll,

@@ -1124,6 +1124,9 @@ const PreviewPage = {
   ready: () => null,
   build(root) {
     this.hcImg = h("img", {alt: ""}); this.llImg = h("img", {alt: ""});
+    // Bakom kartan: en suddig, mörkare kopia som fyller rutan (som i videon).
+    this.llBg = h("img", {alt: "", class: "pbg"});
+    this.llImg.addEventListener("load", () => { this.llBg.src = this.llImg.src; });
     this.credit = h("div", {class: "credit"}, "Karta: Livelox");
     this.llMsg = h("div", {class: "llmsg"});
     this.band = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1455,10 +1458,13 @@ const ShortPage = {
     this.more = h("div", {class: "listmore"}, "▾ Fler bitar, rulla i listan");
     this.reset = h("a", {href: "#", class: "textlink", onclick: (e) => { e.preventDefault(); api("short_reset"); }}, "Börja om med förslaget");
     this.hcImg = h("img", {alt: ""}); this.llImg = h("img", {alt: ""});
+    // Bakom kartan: en suddig, mörkare kopia som fyller rutan (som i videon).
+    this.llBg = h("img", {alt: "", class: "pbg"});
+    this.llImg.addEventListener("load", () => { this.llBg.src = this.llImg.src; });
     this.lbl = h("span", {class: "plbl"});
     this.bar = h("i");
-    this.phone = h("div", {class: "phone"}, h("div", {class: "ptop"}, this.lbl),
-      h("div", {class: "phc"}, this.hcImg), h("div", {class: "pll"}, this.llImg, h("span", {class: "pcred"}, "Karta: Livelox")),
+    this.phone = h("div", {class: "phone"},
+      h("div", {class: "phc"}, this.hcImg, this.lbl), h("div", {class: "pll"}, this.llBg, this.llImg, h("span", {class: "pcred"}, "Karta: Livelox")),
       h("div", {class: "pbot"}, h("div", {class: "pbar"}, this.bar)));
     this.hcL = new FrameLoader(this.hcImg, "hc"); this.llL = new FrameLoader(this.llImg, "ll");
     this.makeBtn = h("button", {class: "big", onclick: () => api("make_short")}, "🎬 Skapa kort video");
@@ -1491,9 +1497,9 @@ const ShortPage = {
     const big = (r) => [Math.min(1920, Math.max(320, r.width * d * 3)), Math.min(1080, Math.max(320, r.height * d * 3))];
     this.hcL.request(t, ...big(r1));
     const lt = t - S.hcSync + S.llSync;
-    this.llImg.style.visibility = lt < 0 ? "hidden" : "";
-    // Kartan fyller rutan (som i videon), så den hämtas så stor att den täcker åt båda håll.
-    if (lt >= 0 && S.ll) this.llL.request(Math.min(lt, S.ll.duration - 0.1), 1920, 1080);
+    this.llImg.style.visibility = this.llBg.style.visibility = lt < 0 ? "hidden" : "";
+    // Hela kartan syns (som i videon), så den hämtas lika stor som rutan.
+    if (lt >= 0 && S.ll) this.llL.request(Math.min(lt, S.ll.duration - 0.1), ...big(r2));
     const cl = S.short.clips, i = this.clipAt(t);
     this.lbl.textContent = i >= 0 ? cl[i].label : "Inte med";
     this.lbl.className = "plbl" + (i >= 0 ? "" : " off");
