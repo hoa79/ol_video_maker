@@ -7,7 +7,8 @@ bibliotek behövs: servern är Pythons egen http.server, och filväljarna är Wi
 (via tkinter som redan följer med Python).
 
 Guiden har fem steg:
-1. Välj filmer (och frivilligt vad som visas under filmen: puls, höjd och fart eller placering)
+1. Välj filmer (och frivilligt vad som visas under filmen: puls, höjd och fart, placering
+   eller klocka)
    1b. Placering (bara om man valt placering): klistra in sträcktider från Livelox
 2. Synka starten (bläddra fram samma ögonblick i båda filmerna)
    2b. Synka klockan (bara om man valt puls eller höjd och fart): med puls synkas klockan
@@ -253,7 +254,8 @@ class State:
         self.hr_id = 0
         self.fit_start: Optional[float] = None
         self._tinfo: Optional[tuple] = None   # (hr_id, fakta om höjd och fart)
-        # Fältet under videon räcker till en sak: "none", "pulse", "terrain" eller "placing".
+        # Fältet under videon räcker till en sak: "none", "pulse", "terrain", "placing" eller
+        # "clock" (klocka med tid sedan start). Inget är förvalt.
         self.under = "none"
         # Placeringen: inklistrade sträcktider (bara i minnet), vem du är och vilka som syns.
         self.splits_text = ""
@@ -262,8 +264,6 @@ class State:
         self.me: Optional[str] = None       # ditt namn, "" = Ingen (visa bara linjen)
         self.shown: List[str] = []          # namnen på dem som syns (utom du)
         self.consent = False                # får inte vara förifylld (juristen)
-        # Klockan med tid sedan start ovanför filmen (kortet "Tid sedan start" i steg 1).
-        self.clock_on = True
         self.hc_flip = False
         self.livelox_width = DEFAULT_LIVELOX_WIDTH
         self.output = ""
@@ -326,7 +326,7 @@ class State:
                 "pulse": self.pulse_track() is not None,
                 "under": self.under, "placingOn": self.placing_track() is not None,
                 "terrainOn": self.terrain_track() is not None,
-                "clockOn": self.clock_on,
+                "clockOn": self.under == "clock",
                 "placing": self.placing_info(),
                 "videoLength": self.video_length(), "leadIn": LEAD_IN, "afterFinish": AFTER_FINISH,
                 "previewSeconds": PREVIEW_SECONDS,
@@ -430,7 +430,7 @@ class State:
         return float(t) if t else None
 
     def clock_track(self) -> Optional[ClockTrack]:
-        if not self.clock_on or self.hc_sync is None:
+        if self.under != "clock" or self.hc_sync is None:
             return None
         return ClockTrack(race_start=self.hc_sync, finish=self.end_time,
                           official=self.official_time())
@@ -573,14 +573,9 @@ class State:
 
     def set_under(self, body) -> Dict[str, Any]:
         what = (body or {}).get("what")
-        if what in ("none", "pulse", "terrain", "placing"):
+        if what in ("none", "pulse", "terrain", "placing", "clock"):
             with self.lock:
                 self.under = what
-        return {}
-
-    def set_clock(self, body) -> Dict[str, Any]:
-        with self.lock:
-            self.clock_on = bool((body or {}).get("on"))
         return {}
 
     def set_splits(self, body) -> Dict[str, Any]:
@@ -1036,7 +1031,8 @@ class State:
         if mode == "2f" and not self._can_fast():
             mode = "2"
         band = ("placering" if self.placing_track() is not None
-                else "hojd" if self.terrain_track() is not None else "")
+                else "hojd" if self.terrain_track() is not None
+                else "klocka" if self.clock_track() is not None else "")
         fps = self._mode_fps(mode)
         extra = "|".join(x for x in (band, f"bps {fps}" if fps else "") if x)
         return speedcache.profile(self.hc_infos[0], self.ll_info,
@@ -1245,7 +1241,7 @@ def fmt_estimate(seconds: Optional[float]) -> str:
 ACTIONS = ("pick_headcam", "pick_livelox", "load", "pick_fit", "load_fit", "remove_fit", "mark",
            "set_flip", "set_width", "nudge", "set_quality", "set_fast", "set_output", "pick_output",
            "open_help", "open_output", "preview", "make", "cancel_render", "bench",
-           "accept_terms", "decline_terms", "set_under", "set_clock", "set_splits", "set_me", "forget_me",
+           "accept_terms", "decline_terms", "set_under", "set_splits", "set_me", "forget_me",
            "set_shown", "preset_shown", "set_consent", "short_show", "short_reset", "short_add",
            "short_remove", "make_short")
 # Det enda som går att göra innan villkoren är godkända (Avsluta sköts av /api/bye).
@@ -1632,10 +1628,13 @@ def _placing_selftest() -> str:
         sp = splitmod.parse(SELFTEST_SPLITS)
         track = PlacingTrack(sp, [1], 0, True, race_start=0.0)
         out = os.path.join(folder, "placering.mp4")
-        # Klockan följer med här (drawtext med uppräknande tid och stoppurets bild).
+        render(Job([clips[0]], clips[1], out, lead_in=0, placing=track))
+        # Klockan (drawtext med uppräknande tid och stoppurets bild) i en egen kort video.
+        out2 = os.path.join(folder, "klocka.mp4")
         clock = ClockTrack(race_start=0.5, finish=2.5, official=6.0)
-        render(Job([clips[0]], clips[1], out, lead_in=0, placing=track, clock=clock))
-        return f"Placeringsvideo: {os.path.getsize(out)} byte"
+        render(Job([clips[0]], clips[1], out2, lead_in=0, clock=clock))
+        return (f"Placeringsvideo: {os.path.getsize(out)} byte, "
+                f"klockvideo: {os.path.getsize(out2)} byte")
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 

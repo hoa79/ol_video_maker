@@ -526,8 +526,8 @@ const FilesPage = {
       this.cards[which] = c;
       row.append(c.el);
     }
-    // 3. Under videon (frivilligt): ingenting, puls, höjd och fart eller placering. Fältet
-    // räcker till en sak. Puls och höjd och fart läses ur samma .fit-fil från klockan.
+    // 3. Under videon (frivilligt): ingenting, puls, höjd och fart, placering eller klocka.
+    // Fältet räcker till en sak. Puls och höjd och fart läses ur samma .fit-fil från klockan.
     this.p = {};
     const p = this.p;
     p.opts = {};
@@ -559,18 +559,10 @@ const FilesPage = {
         opt("none", "", "Ingenting", "Bara film och karta"),
         opt("pulse", HEART_SVG(15), "Puls", ".fit-fil från klockan"),
         opt("terrain", "⛰️", "Höjd och fart", ".fit-fil från klockan"),
-        opt("placing", "🏃", "Placering", "Sträcktider från Livelox")),
+        opt("placing", "🏃", "Placering", "Sträcktider från Livelox"),
+        opt("clock", "⏱", "Klocka", "Tid sedan start")),
       p.pulse, p.placing);
-    // 4. Tid sedan start (frivilligt): en klocka ovanför filmen, oberoende av valet ovan.
-    this.clockBox = h("input", {type: "checkbox", onchange: () => api("set_clock", {on: this.clockBox.checked})});
-    // Kompakt, en rad, så att kortet syns utan att man behöver rulla på små skärmar.
-    const clockCard = h("div", {class: "card undercard clockcard"},
-      h("h2", {}, this.clockNum = num(4), "⏱ Tid sedan start ", h("span", {class: "tag"}, "Frivilligt")),
-      h("label", {class: "clockbox"}, this.clockBox,
-        h("span", {}, h("b", {}, "Visa en klocka ovanför filmen"),
-          h("small", {}, "Räknar från starten och stannar vid målgång. Med inklistrade " +
-            "sträcktider visas din officiella tid i mål."))));
-    root.append(row, under, clockCard);
+    root.append(row, under);
     this.shown = {};
   },
   update() {
@@ -656,11 +648,8 @@ const FilesPage = {
       p.pbtn.textContent = "Klistra in sträcktider…";
     }
     p.remove.hidden = !hr;
-    this.clockBox.checked = !!S.clockOn;
-    this.clockBox.disabled = S.running;
-    setDone(this.clockNum, S.clockOn);
     setDone(p.num, (S.under === "pulse" && hr && hr.hasPulse) || (S.under === "terrain" && ter) ||
-      (S.under === "placing" && pl && pl.runners.length));
+      (S.under === "placing" && pl && pl.runners.length) || S.under === "clock");
   },
 };
 
@@ -1195,7 +1184,7 @@ const PreviewPage = {
     this.panel.update();
     setDone(this.n2, S.render.kind === "preview" && S.render.ok === true);
     this.layout();
-    const pk = `${S.flip}|${S.pulse}|${S.placingOn}|${S.terrainOn}|${S.llSync}`;
+    const pk = `${S.flip}|${S.pulse}|${S.placingOn}|${S.terrainOn}|${S.clockOn}|${S.llSync}`;
     if (this._pk !== pk) { this._pk = pk; this.refresh(); }
   },
   layout() {
@@ -1205,7 +1194,7 @@ const PreviewPage = {
     if (W * 9 > H * 16) W = H * 16 / 9; else H = W * 9 / 16;
     const x0 = (r.width - W) / 2, y0 = 0;
     const lw = W * this.width() / S.outW, hw = W - lw;
-    const hb = S.pulse || S.placingOn || S.terrainOn ? H - H * 180 / 1080 : H;   // fältet under headcam, som i videon
+    const hb = S.pulse || S.placingOn || S.terrainOn || S.clockOn ? H - H * 180 / 1080 : H;   // fältet under headcam, som i videon
     Object.assign(this.frame.style, {left: x0 + "px", top: y0 + "px", width: W + "px", height: H + "px"});
     // Headcam mitt i höjd men ovanför pulsbandet; kartan i sin kolumn till höger.
     let ih = Math.min(hb, hw * 9 / 16);
@@ -1226,6 +1215,7 @@ const PreviewPage = {
     this.credit.textContent = S.placingOn ? "Karta och sträcktider: Livelox" : "Karta: Livelox";
     if (S.placingOn && g) return this.drawPlacing();
     if (S.terrainOn && g) return this.drawTerrain();
+    if (S.clockOn && g) return this.drawClock();
     if (!S.pulse || !g) { svg.innerHTML = ""; return; }
     svg.removeAttribute("viewBox");
     if (!this.pdata || this.pdata.id !== S.hr.id) this.pdata = await (await fetch(url("/api/pulse", {}))).json();
@@ -1264,6 +1254,24 @@ const PreviewPage = {
     out += `<text x="${32 * k}" y="${gy0 + 94 * k}" style="fill:#fff;font-size:${Math.max(8, 22 * k)}px">slag/min</text>`;
     out += `<text x="${32 * k}" y="${gy0 + 122 * k}" style="fill:#8a8a8a;font-size:${Math.max(7, 18 * k)}px">max ${Math.round(hi - 4)}</text>`;
     svg.innerHTML = out;
+  },
+  drawClock() {
+    // Samma mått som i videon (clock_video.py): stoppur och tid till vänster i fältet under
+    // filmen. Grå 0:00 före starten, grön och stilla efter målgången.
+    const g = this.geom, svg = this.band, k = g.W / 1920, y0 = (1080 - 180) * k;
+    svg.removeAttribute("viewBox");
+    svg.setAttribute("width", g.W); svg.setAttribute("height", g.H);
+    const tNow = +this.range.value, done = S.endTime !== null && tNow >= S.endTime;
+    const e = Math.max(0, (done ? S.endTime : tNow) - S.hcSync);
+    const before = tNow < S.hcSync, col = before ? "#8a8a8a" : done ? "#38d26b" : "#fff";
+    // 41:27 eller 1:02:13, som fmt_clock i clock_video.py
+    const n = Math.floor(e), hh = Math.floor(n / 3600), mm = Math.floor(n % 3600 / 60), ss = n % 60;
+    const txt = hh ? `${hh}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${mm}:${String(ss).padStart(2, "0")}`;
+    svg.innerHTML =
+      `<g transform="translate(${40 * k} ${y0 + 54 * k}) scale(${k})" fill="none" stroke="#a8a8a8" stroke-width="6" stroke-linecap="round">` +
+      `<circle cx="38" cy="44" r="28"/><path d="M38 44 L38 26"/><path d="M28 6 L48 6"/><path d="M38 6 L38 15"/></g>` +
+      `<g font-family="Segoe UI, DejaVu Sans, sans-serif"><text x="${128 * k}" y="${y0 + 130 * k}" font-size="${96 * k}" font-weight="700" fill="${col}" style="font-variant-numeric:tabular-nums">${txt}</text>` +
+      `<text x="${(128 + 54 * txt.length + 22) * k}" y="${y0 + 130 * k}" font-size="${26 * k}" fill="#a8a8a8">${done ? "i mål" : "sedan start"}</text></g>`;
   },
   async drawTerrain() {
     // Samma mått som i videon (terrain_video.py), skalade till förhandsbilden.
@@ -1478,7 +1486,7 @@ const CreatePage = {
     if (S.pulse) vals.push(["Under videon", "♥ Puls"]);
     if (S.placingOn) vals.push(["Under videon", "🏃 Placering"]);
     if (S.terrainOn) vals.push(["Under videon", "⛰️ Höjd och fart"]);
-    if (S.clockOn) vals.push(["Ovanför filmen", "⏱ Tid sedan start"]);
+    if (S.clockOn) vals.push(["Under videon", "⏱ Klocka"]);
     // Den korta videon har bara kartan och bitarnas skyltar, inget under eller ovanför.
     this.sum.innerHTML = (reels ? vals.slice(0, 4) : vals).map(([l, v]) => `<div>${l}<b>${esc(v)}</b></div>`).join("");
     const fast = S.fast4k && S.canFast;

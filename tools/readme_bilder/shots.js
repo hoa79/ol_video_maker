@@ -112,6 +112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await grab('placing', HC_START + Math.round(RACE * 0.6), 'video_placering', 12);
     await grab('terrain', HC_START + Math.round(RACE * 0.6), 'video_hojd_fart', 12);
     await grab('pulse', HC_START + Math.round(RACE * 0.6), 'video_puls', 12);
+    await grab('clock', HC_START + Math.round(RACE * 0.6), 'video_klocka', 12);
   }
   await api('set_under', {what: 'placing'});
   await sleep(800);

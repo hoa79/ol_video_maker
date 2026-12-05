@@ -82,11 +82,11 @@ class ClockRenderTest(unittest.TestCase):
         job = Job([self.hc], self.ll, out, headcam_sync=1.0, lead_in=1.0, end_time=5.0,
                   clock=ClockTrack(race_start=1.0, finish=4.0))
         render(job)
-        # Stoppuret (grått) ritas i fältet ovanför filmen; filmen själv är svart.
-        r, g, b = pixel(out, 2.0, 52, 102)  # ringens vänstra kant
+        # Stoppuret (grått) ritas i fältet under filmen; filmen själv är svart.
+        r, g, b = pixel(out, 2.0, 52, 900 + 100)  # ringens vänstra kant
         self.assertGreater(r, 80)
         # Grön sluttid efter målgången (någon grön pixel i tiden).
-        greens = [pixel(out, 4.5, x, 120) for x in range(140, 380, 6)]
+        greens = [pixel(out, 4.5, x, 900 + 118) for x in range(140, 380, 6)]
         self.assertTrue(any(gg > 150 and rr < 120 for rr, gg, bb in greens), greens)
 
 
@@ -115,15 +115,22 @@ class ClockStateTest(unittest.TestCase):
         else:
             os.environ["OLVM_DATA_DIR"] = self.old
 
-    def test_clock_on_by_default(self):
+    def test_clock_is_a_choice_under_the_video(self):
+        # Inte förvald: klockan kommer bara med när man väljer Klocka under videon.
+        self.assertIsNone(self.st.make_job("ut.mp4").clock)
+        self.st.set_under({"what": "clock"})
         job = self.st.make_job("ut.mp4")
         self.assertIsNotNone(job.clock)
         self.assertEqual(job.clock.race_start, 100.0)
         self.assertIsNone(job.end_time)
-        self.st.set_clock({"on": False})
+        self.assertIsNone(job.pulse)
+        self.assertIsNone(job.placing)
+        self.assertIsNone(job.terrain)
+        self.st.set_under({"what": "none"})
         self.assertIsNone(self.st.make_job("ut.mp4").clock)
 
     def test_five_seconds_after_finish(self):
+        self.st.set_under({"what": "clock"})
         self.st.end_time = 600.0
         job = self.st.make_job("ut.mp4")
         self.assertEqual(job.end_time, 605.0)       # videon
@@ -147,11 +154,11 @@ class FontWidthTest(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")
 class ClockNeverCoversFilmTest(unittest.TestCase):
-    """Fältet överst hålls fritt från filmen när klockan är på: med och utan band under
-    videon och med smal, vanlig och bred kartkolumn."""
+    """Klockan ligger i fältet under filmen: inget fält överst, så filmen blir lika stor som
+    med de andra valen under videon (smal, vanlig och bred kartkolumn)."""
 
-    def test_field_free(self):
-        from ol_video_maker.clock_video import FIELD_H
+    def test_film_size_like_other_bands(self):
+        from ol_video_maker.clock_video import BAND_H
         from ol_video_maker.fitfile import HeartRate
         from ol_video_maker.pulse_video import PulseTrack
         tmp = tempfile.mkdtemp()
@@ -161,22 +168,34 @@ class ClockNeverCoversFilmTest(unittest.TestCase):
             make_clip(hc, 2, "1280x720", color_src="color=c=white", audio=False)
             make_clip(ll, 2, "640x360", color_src="color=c=black", audio=False)
             hr = HeartRate([float(s) for s in range(5)], [150] * 5)
-            for band in (False, True):
-                for lw in (320, 640, 960):
-                    out = os.path.join(tmp, f"ut_{band}_{lw}.mp4")
+            for lw in (320, 640, 960):
+                box_w = 1920 - lw
+                film_h = min(1080 - BAND_H, box_w * 9 // 16)
+                top = min((1080 - film_h) // 2, 1080 - BAND_H - film_h)
+                for kind in ("clock", "pulse"):
+                    out = os.path.join(tmp, f"ut_{kind}_{lw}.mp4")
                     render(Job([hc], ll, out, lead_in=0, end_time=1.0, livelox_width=lw,
-                               pulse=PulseTrack(hr, offset=0) if band else None,
-                               clock=ClockTrack(race_start=0.0)))
-                    box_w = 1920 - lw
-                    # Raden precis ovanför fältets kant: svart (ingen film) …
-                    for x in range(box_w // 2, box_w - 4, 97):
-                        self.assertLess(sum(pixel(out, 0.5, x, FIELD_H - 3)), 120,
-                                        (band, lw, x))
-                    # … och filmen syns under fältet.
-                    self.assertGreater(sum(pixel(out, 0.5, box_w // 4, FIELD_H + 120)), 600,
-                                       (band, lw))
+                               pulse=PulseTrack(hr, offset=0) if kind == "pulse" else None,
+                               clock=ClockTrack(race_start=0.0) if kind == "clock" else None))
+                    # Filmen (vit) börjar där den gör med pulsbandet, även överst …
+                    self.assertGreater(sum(pixel(out, 0.5, box_w // 2, top + 4)), 600,
+                                       (kind, lw))
+                    # … och fältet under filmen är fritt från den.
+                    self.assertLess(sum(pixel(out, 0.5, box_w // 2, 1080 - BAND_H + 3)), 200,
+                                    (kind, lw))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_only_one_thing_under_the_video(self):
+        from ol_video_maker.core import VideoMakerError, build_plan, MediaInfo
+        from ol_video_maker.fitfile import HeartRate
+        from ol_video_maker.pulse_video import PulseTrack
+        hr = HeartRate([float(s) for s in range(5)], [150] * 5)
+        job = Job(["hc.mp4"], "ll.mp4", "ut.mp4", pulse=PulseTrack(hr, offset=0),
+                  clock=ClockTrack(race_start=0.0))
+        with self.assertRaises(VideoMakerError):
+            build_plan(job, [MediaInfo("hc.mp4", 10.0, 1280, 720, True)],
+                       MediaInfo("ll.mp4", 10.0, 640, 360, False), "libx264")
 
     def test_scaled_down_when_narrow(self):
         tmp = tempfile.mkdtemp()
