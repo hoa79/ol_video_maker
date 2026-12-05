@@ -9,8 +9,9 @@ from ol_video_maker.core import Job, MediaInfo, VideoMakerError, build_plan, ren
 from ol_video_maker.fitfile import (FIT_EPOCH, HeartRate, Terrain, load_fit, pace_text,
                                     read_samples, write_fit)
 from ol_video_maker.pulse_video import PulseTrack
-from ol_video_maker.terrain_video import (PERIODS, RUN_FRAMES, TerrainTrack, runner_legs,
-                                          speed_color, speed_level)
+from ol_video_maker.terrain_video import (PERIODS, RUN_BOX, RUN_FRAMES, TerrainTrack,
+                                          runner_legs, runner_shapes, speed_color,
+                                          speed_level)
 
 from test_pulse import T0, fit_bytes, read
 from test_render import HAVE_FFMPEG, make_clip, pixel
@@ -133,6 +134,17 @@ class Runner(unittest.TestCase):
             if nxt[low][2][0] < now[low][2][0]:
                 backwards += 1
         self.assertGreaterEqual(backwards, RUN_FRAMES * 3 // 4)
+
+    def test_runner_fits_in_its_box(self):
+        """Hela löparen, med svart kontur, ryms i bilden så att ingen fot klipps av."""
+        x0, y0, x1, y1 = RUN_BOX
+        for f in range(RUN_FRAMES):
+            for shape in runner_shapes(f):
+                pts = [p for poly in shape.polys for p in poly]
+                pts += [(x + dx * r, y + dy * r) for x, y, r in shape.circles
+                        for dx, dy in ((-1, -1), (1, 1))]
+                for x, y in pts:
+                    self.assertTrue(x0 <= x <= x1 and y0 <= y <= y1, (f, x, y))
 
     def test_knee_bends_when_leg_swings_forward(self):
         """Knäet böjs mest (foten lyfts bakom) när benet förs framåt, inte när det trycker bakåt."""

@@ -39,7 +39,7 @@ STEP = 0.5            # sekunder mellan uppdateringar av siffran, pilen och löp
 RUN_FRAMES = 12
 PERIODS = (1.25, 1.0, 0.8, 0.62, 0.45)
 RUN_SCALE = 1.5                       # figurenheter -> Full HD-pixlar
-RUN_BOX = (-17.0, -54.0, 17.0, 3.0)   # löparens bild: x0, y0, x1, y1 i figurenheter (fötter vid 0,0)
+RUN_BOX = (-22.0, -54.0, 21.0, 5.0)   # löparens bild: x0, y0, x1, y1 i figurenheter (fötter vid 0,0)
 
 LEGEND_X, LEGEND_W, LEGEND_H = 32, 150, 8
 PTR_W, PTR_H = 13, 9
