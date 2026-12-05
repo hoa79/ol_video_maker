@@ -49,7 +49,7 @@ FFMPEG_SHA256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047b
 # Källkoden till exakt samma version (gyan-builden är gjord från taggen n9.0.2, commit 946fcce07b).
 # GPL v3 kräver att vi själva tillhandahåller den bredvid binären (läggs i GitHub Release).
 FFMPEG_SOURCE_URL = f"https://ffmpeg.org/releases/ffmpeg-{FFMPEG_VERSION}.tar.xz"
-FFMPEG_SOURCE_SHA256 = ""  # TODO: fylls i från byggloggen
+FFMPEG_SOURCE_SHA256 = "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
 FFMPEG_SOURCE_NAME = f"ffmpeg-{FFMPEG_VERSION}.tar.xz"
 RELEASES_URL = "https://github.com/hoa79/ol_video_maker/releases"
 ISSUES_URL = "https://github.com/hoa79/ol_video_maker/issues"

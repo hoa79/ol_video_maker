@@ -11,7 +11,7 @@ följande fria program. Alla är gratis att använda och dela vidare.
    och ffmpeg/README.txt.
    OL Video Maker startar ffmpeg som ett fristående program.
 
-2. Python 3.14 från python.org ("OL Video Maker.exe", *.dll och mapparna DLLs och Lib)
+2. Python 3.13 från python.org ("OL Video Maker.exe", *.dll och mapparna DLLs och Lib)
    Licens: Python Software Foundation License, se licenser/Python_LICENSE.txt.
    Filen innehåller också licenserna för biblioteken som följer med Python,
    till exempel OpenSSL, libffi, zlib och expat.
