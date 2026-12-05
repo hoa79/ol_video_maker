@@ -1,11 +1,10 @@
-"""Tid sedan start i videon (design B "I fältet ovanför filmen").
+"""Tid sedan start i videon: valet "Klocka" under videon (design A, issue #43).
 
-Ett stoppur och en stor tid står uppe till vänster i det svarta fältet ovanför headcam-filmen,
-med en grå etikett direkt efter siffrorna på samma baslinje ("sedan start" eller "i mål").
-Fältet (FIELD_H) hålls alltid fritt från filmen när klockan är på, även när ett band visas
-under videon eller kartan är smal (då blir filmen lite mindre).
-Etikettens plats räknas ur typsnittets teckenbredder (fontwidth.py). Klockan täcker varken filmen,
-kartan eller fältet under videon, och den fungerar med alla val under videon.
+Ett stoppur och en stor tid står till vänster i det svarta fältet under headcam-filmen (samma
+fält som puls, höjd och fart eller placering), med en grå etikett direkt efter siffrorna på
+samma baslinje ("sedan start" eller "i mål"). Fältet räcker till en sak, så klockan är ett eget
+val där. Etikettens plats räknas ur typsnittets teckenbredder (fontwidth.py). Klockan täcker
+varken filmen eller kartan.
 
 - Före starten står klockan på grå 0:00.
 - Från starten (synkögonblicket i steg 2) räknar den upp, vit.
@@ -35,10 +34,10 @@ GREY = "0x8a8a8a"
 LABEL = "0xa8a8a8"
 GREEN = "0x38d26b"
 
-# Geometri i Full HD-pixlar (skalas med k i 4K). core.py håller fältet FIELD_H överst fritt
-# från headcam-filmen när klockan visas, så klockan ryms alltid där (y 0–FIELD_H).
-FIELD_H = 180
-BASELINE = 132               # siffrornas och etikettens baslinje
+# Geometri i Full HD-pixlar (skalas med k i 4K), räknat från fältets överkant. Fältet är det
+# under headcam-filmen (BAND_H högt, som pulsbandet); core.py lägger filmen ovanför det.
+BAND_H = 180
+BASELINE = 130               # siffrornas och etikettens baslinje
 TIME_SIZE = 96
 TEXT_X = 128
 ICON_X, ICON_SIZE = 40, 76
@@ -157,10 +156,12 @@ def _running_text(t0: float, rate: float, hours: bool) -> str:
 
 def build_clock(track: ClockTrack, tmpdir: str, k: int, start: float, duration: float,
                 first_input: int, fonts: Tuple[Optional[str], Optional[str]],
-                escape: Callable[[str], str], fps: str = "30", box_w: int = 1280) -> Clock:
+                escape: Callable[[str], str], fps: str = "30", box_w: int = 1280,
+                out_h: int = 1080) -> Clock:
     """Bygg klockans filter. start/duration: videons del av headcam-filmen (videons t=0 är
     start). box_w: headcam-rutans bredd i Full HD-pixlar; klockan görs mindre om den inte
-    ryms där (bred kartkolumn). Overlays börjar med "[..];" och fortsätter kedjan."""
+    ryms där (bred kartkolumn). out_h: videons höjd i Full HD-pixlar; klockan ritas i fältet
+    längst ner. Overlays börjar med "[..];" och fortsätter kedjan."""
     font, bold = fonts
     bold = bold or font
 
@@ -200,8 +201,10 @@ def build_clock(track: ClockTrack, tmpdir: str, k: int, start: float, duration: 
     sc = min(1.0, (box_w - 24) / widest) if widest > 0 else 1.0
     z = k * sc
 
+    top = out_h - BAND_H   # fältets överkant
+
     def y_of(y: float) -> int:
-        return int(round((FIELD_H / 2 + (y - FIELD_H / 2) * sc) * k))
+        return int(round((top + BAND_H / 2 + (y - BAND_H / 2) * sc) * k))
 
     icon = os.path.join(tmpdir, "stoppur.pam")
     with open(icon, "wb") as f:

@@ -7,13 +7,14 @@ Livelox-kartan visas i en egen kolumn till höger, så kartan täcker aldrig hea
 Allt körs på din egen dator. Den färdiga videon är Full HD (1920x1080) eller 4K, H.264 och AAC,
 som passar YouTube.
 
-![Så blir videon: headcam-filmen till vänster, kartan med vägvalet till höger, en klocka med tid sedan start överst och placeringen under loppet nederst](docs/bilder/video.jpg)
+![Så blir videon: headcam-filmen till vänster, kartan med vägvalet till höger och placeringen under loppet nederst](docs/bilder/video.jpg)
 
-Under videon kan du i stället visa **höjd och fart** eller **pulsen** från klockan:
+Under videon kan du i stället visa **höjd och fart** eller **pulsen** från din klocka, eller en
+**klocka** med tiden sedan start:
 
-| | |
-|---|---|
-| ![Höjd och fart under videon: höjdkurvan färgad efter farten och en löpare som visar var du är](docs/bilder/video_hojd_fart.jpg) | ![Pulsen under videon: pulskurvan och aktuell puls](docs/bilder/video_puls.jpg) |
+| | | |
+|---|---|---|
+| ![Höjd och fart under videon: höjdkurvan färgad efter farten och en löpare som visar var du är](docs/bilder/video_hojd_fart.jpg) | ![Pulsen under videon: pulskurvan och aktuell puls](docs/bilder/video_puls.jpg) | ![Klocka under videon: tiden sedan start](docs/bilder/video_klocka.jpg) |
 
 ## Så ser programmet ut
 
@@ -41,7 +42,8 @@ Programmets villkor finns i [VILLKOR.md](docs/VILLKOR.md).
 2. Spela in Livelox-uppspelningen av ditt lopp på skärmen (guiden, del B).
 3. Följ de fem stegen i programmet: välj filmer, synka starten, välj slutet, titta på en provbit
    och skapa videon.
-   Vill du visa pulsen, höjd och fart från din Garmin-klocka eller din placering under loppet?
+   Vill du visa pulsen, höjd och fart från din Garmin-klocka, din placering under loppet eller
+   en klocka med tiden sedan start?
    Välj det under **Under videon** i steg 1 (frivilligt).
 4. Vill du också ha en kort video för mobilen? Välj **Reels för mobilen** i steg 5 och skapa den.
 

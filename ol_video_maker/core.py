@@ -460,7 +460,7 @@ class Job:
     pulse: Optional["PulseTrack"] = None  # puls från klockan (frivilligt), se pulse_video.py
     placing: Optional["PlacingTrack"] = None  # placeringslinjen (frivilligt), placing_video.py
     terrain: Optional["TerrainTrack"] = None  # höjd och fart (frivilligt), terrain_video.py
-    clock: Optional["ClockTrack"] = None  # tid sedan start ovanför filmen (frivilligt), clock_video.py
+    clock: Optional["ClockTrack"] = None  # klocka (tid sedan start) under videon, clock_video.py
     # Bildfrekvens i videon, t.ex. "30000/1001". None = samma som kameran. Färre bilder per
     # sekund i 4K gör videon klart snabbare att skapa (se half_fps).
     fps: Optional[str] = None
@@ -522,9 +522,9 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         )
     if not (160 <= job.livelox_width <= OUT_W - 640):
         raise VideoMakerError("Livelox-kolumnens bredd måste vara mellan 160 och 1280 pixlar.")
-    if sum(x is not None for x in (job.pulse, job.placing, job.terrain)) > 1:
-        raise VideoMakerError("Fältet under videon räcker till en sak: välj puls, höjd och fart "
-                              "eller placering.")
+    if sum(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock)) > 1:
+        raise VideoMakerError("Fältet under videon räcker till en sak: välj puls, höjd och fart, "
+                              "placering eller klocka.")
     if job.scale not in (1, 2):
         raise VideoMakerError("Upplösningen måste vara Full HD eller 4K.")
     if job.fps is not None and _fps_value(job.fps) <= 0:
@@ -627,25 +627,18 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         cmd += tband.inputs
     clock = None
     if job.clock is not None:
-        from .clock_video import build_clock
+        from .clock_video import BAND_H as CBAND_H, build_clock
+        hc_box_h = H - CBAND_H * k
         if tmpdir is None:
             tmpdir = tempfile.mkdtemp(prefix="olvm_klocka_")
             temp_files.append(tmpdir)
         # Varje input har precis ett "-i", så nästa inputs nummer är antalet hittills.
         clock = build_clock(job.clock, tmpdir, k, start, duration, cmd.count("-i"),
                             (font, bold_font), _escape_filter_value, fps=out_fps,
-                            box_w=hc_box_w // k)
+                            box_w=hc_box_w // k, out_h=OUT_H)
         cmd += clock.inputs
 
-    # Med klockan (tid sedan start) hålls ett fält överst fritt för den: filmen får bara
-    # rummet under fältet, så klockan aldrig täcker headcam-bilden. I standardläget (16:9,
-    # kartan 640 px) ligger filmen ändå redan där, och den blir mindre bara när kartan är
-    # smal och ett band visas under videon.
-    hc_top = 0
-    if job.clock is not None:
-        from .clock_video import FIELD_H
-        hc_top = FIELD_H * k
-    hc_fit_h = hc_box_h - hc_top
+    hc_fit_h = hc_box_h
 
     chains: List[str] = []
     if n_hc == 1:
@@ -680,7 +673,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
     hc_chain = (
         f"{hc_v}{flip}scale={hc_box_w}:{hc_fit_h}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
         f"setsar=1,"
-        f"pad={W}:{H}:0:'max({hc_top},min((oh-ih)/2,{hc_box_h}-ih))':color=black,"
+        f"pad={W}:{H}:0:'min((oh-ih)/2,{hc_box_h}-ih)':color=black,"
         f"format=yuv420p[base]"
     )
     ll_chain = (

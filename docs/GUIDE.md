@@ -133,7 +133,8 @@ Du kan alltid klicka på **Tillbaka** och ändra.
    2. Klicka på **Välj Livelox-inspelning…** och välj filen du spelade in (Del B).
       Har du inte spelat in än? Klicka på länken **Hur spelar jag in Livelox?** i programmet.
    3. **Under videon (frivilligt):** Fältet under headcam-bilden räcker till en sak. Välj
-      **Ingenting**, **Puls**, **Höjd och fart** eller **Placering**.
+      **Ingenting**, **Puls**, **Höjd och fart**, **Placering** eller **Klocka**.
+      Från början är **Ingenting** valt.
       - **Puls:** Klicka på **Välj fil från klockan…** och välj filen (se **Hämta
         filen från Garmin** nedan). Du kan välja zip-filen direkt.
       - **Höjd och fart:** Klicka på **Välj fil från klockan…** och välj samma sorts fil
@@ -143,12 +144,9 @@ Du kan alltid klicka på **Tillbaka** och ändra.
         behöver ha haft GPS på under loppet.
       - **Placering:** Du klistrar in sträcktiderna från Livelox på nästa sida (se
         **Visa placeringen under loppet** nedan).
-   4. **Tid sedan start (frivilligt):** Rutan **Visa en klocka ovanför filmen** är ikryssad
-      från början. Klockan står uppe till vänster ovanför headcam-bilden. Den räknar från
-      starten du markerar i steg 2 och blir grön och stannar vid målgången i steg 3. Har du
-      klistrat in sträcktider och valt dig själv visar den din officiella tid i mål. Vill du
-      inte ha någon klocka, ta bort krysset.
-   5. Klicka på **Nästa**.
+      - **Klocka:** En klocka visar tiden sedan start. Den räknar från starten du markerar
+        i steg 2 och blir grön och stannar vid målgången i steg 3. Ingen fil behövs.
+   4. Klicka på **Nästa**.
 4. **Steg 2, Synka starten:** Nu ser du båda filmerna bredvid varandra.
    1. Är headcam-bilden upp och ner? Kryssa i **Vänd bilden**. Bilden vänds
       då också i den färdiga videon.
