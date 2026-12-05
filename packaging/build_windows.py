@@ -11,11 +11,11 @@ Smart appkontroll i Windows 11). --mode pyinstaller bygger en osignerad exe som 
 Resultat:
     build_win/paket/OL Video Maker/        <- mappen som delas ut
         OL Video Maker.exe                 (Pythons signerade pythonw.exe med nytt namn)
-        *.dll, DLLs/, Lib/, tcl/           (Python och Tcl/Tk från python.org)
+        *.dll, DLLs/, Lib/                 (Python från python.org, utan Tcl/Tk)
         app/ol_video_maker/, app/sitecustomize.py (programmets kod och startfil)
         python3XX._pth                     (Pythons sökvägar)
         ffmpeg/ffmpeg.exe, ffprobe.exe, LICENSE.txt, README.txt, KALLKOD.txt
-        licenser/Python_LICENSE.txt, Tcl_license.txt, Tk_license.txt
+        licenser/Python_LICENSE.txt
         Guide.html, Installationsguide.html, Villkor.html, Las_mig_forst.txt, LICENS.txt,
         TREDJEPART.txt
     build_win/OL_Video_Maker_<version>_windows.zip
@@ -25,7 +25,6 @@ Resultat:
 from __future__ import annotations
 
 import argparse
-import glob
 import hashlib
 import os
 import re
@@ -56,10 +55,12 @@ ISSUES_URL = "https://github.com/hoa79/ol_video_maker/issues"
 
 
 # Delar av standardbiblioteket som programmet inte behöver (gör paketet mindre).
-STDLIB_SKIP = {"test", "idlelib", "ensurepip", "lib2to3", "turtledemo", "site-packages",
+STDLIB_SKIP = {"test", "idlelib", "tkinter", "turtle.py", "ensurepip", "lib2to3", "turtledemo", "site-packages",
                "venv", "pydoc_data", "__pycache__"}
-# nmake och tix behövs inte och innehåller osignerade filer.
-TCL_SKIP = {"demos", "images", "nmake"}
+# Tcl/Tk följer inte med: i Windows använder programmet Windows egna filrutor och
+# meddelanderutor (ctypes). Tcl/Tk 9 (Python 3.14 och senare) har dessutom osignerade
+# DLL-filer som Smart appkontroll spärrar. libtommath och zlib1 hör till Tcl 9.
+TK_SKIP = ("_tkinter*", "tcl*.dll", "tk*.dll", "tcl9*.dll", "libtommath*.dll", "zlib1.dll")
 
 
 def portable_python(dist: str) -> str:
@@ -81,15 +82,12 @@ def portable_python(dist: str) -> str:
         if name.lower().endswith(".dll"):
             shutil.copy2(os.path.join(base, name), os.path.join(app_dir, name))
     shutil.copytree(os.path.join(base, "DLLs"), os.path.join(app_dir, "DLLs"),
-                    ignore=shutil.ignore_patterns("*.pdb", "_test*", "*_d.pyd"))
+                    ignore=shutil.ignore_patterns("*.pdb", "_test*", "*_d.pyd", *TK_SKIP))
     # Standardbiblioteket (Lib/os.py gör att Python hittar sin egen mapp)
     lib = os.path.join(app_dir, "Lib")
     shutil.copytree(os.path.join(base, "Lib"), lib,
                     ignore=lambda d, names: [n for n in names if n in STDLIB_SKIP
                                              or n.endswith(".pyc")])
-    shutil.copytree(os.path.join(base, "tcl"), os.path.join(app_dir, "tcl"),
-                    ignore=lambda d, names: [n for n in names if n in TCL_SKIP
-                                             or n.lower().startswith("tix")])
     # Vår kod och startfilen
     shutil.copytree(os.path.join(ROOT, "ol_video_maker"),
                     os.path.join(app_dir, "app", "ol_video_maker"),
@@ -218,7 +216,7 @@ img{{max-width:100%}}
 
 
 def third_party_licenses(app_dir: str) -> None:
-    """Licenstexterna för Python (inkl. OpenSSL, zlib m.fl.) och Tcl/Tk följer med paketet."""
+    """Licenstexten för Python (inkl. OpenSSL, zlib m.fl.) följer med paketet."""
     target = os.path.join(app_dir, "licenser")
     os.makedirs(target, exist_ok=True)
     ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
@@ -228,22 +226,8 @@ def third_party_licenses(app_dir: str) -> None:
                      os.path.join(base, "Lib", "LICENSE.txt")):
             if os.path.isfile(cand):
                 found.setdefault("Python_LICENSE.txt", cand)
-        # Kortaste sökvägen först: tk8.6/license.terms före tk8.6/demos/license.terms.
-        terms = sorted(glob.glob(os.path.join(base, "tcl", "**", "license.terms"), recursive=True),
-                       key=lambda p: (p.count(os.sep), p))
-        print("Hittade licensfiler för Tcl/Tk:", terms, flush=True)
-        for cand in terms:
-            parts = [x.lower() for x in os.path.normpath(cand).split(os.sep)]
-            if any(x.startswith("tk8") or x.startswith("tk9") for x in parts):
-                found.setdefault("Tk_license.txt", cand)
-            elif any(x.startswith("tcl8") or x.startswith("tcl9") for x in parts):
-                found.setdefault("Tcl_license.txt", cand)
-    # Python-installationen på Windows har inte alltid Tcls egen licensfil. Då används en kopia
-    # av samma fil från Tcl 8.6-källkoden (github.com/tcltk/tcl, license.terms).
-    found.setdefault("Tcl_license.txt", os.path.join(HERE, "licenser", "Tcl_license.terms"))
-    missing = {"Python_LICENSE.txt", "Tcl_license.txt", "Tk_license.txt"} - set(found)
-    if missing:
-        msg = "Hittar inte licenstexterna: " + ", ".join(sorted(missing))
+    if "Python_LICENSE.txt" not in found:
+        msg = "Hittar inte licenstexten: Python_LICENSE.txt"
         if os.name == "nt":
             sys.exit(msg)
         print("OBS (inte Windows):", msg, flush=True)

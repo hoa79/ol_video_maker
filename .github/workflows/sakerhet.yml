@@ -49,3 +49,19 @@ jobs:
           tar xzf gitleaks.tar.gz -C "$RUNNER_TEMP/gitleaks" gitleaks
           rm gitleaks.tar.gz
           "$RUNNER_TEMP/gitleaks/gitleaks" git . --no-banner --redact -v
+
+      - name: ffmpegs källkod (kontrollsumman stämmer med FFmpegs signatur)
+        run: |
+          # FFmpegs nyckel för releaser (fingeravtryck från ffmpeg.org/download.html).
+          FPR="FCF986EA15E6E293A5644F10B4322F04D67658D8"
+          VER=$(python -c "import ast,sys;t=ast.parse(open('packaging/build_windows.py',encoding='utf-8').read());print(next(n.value.value for n in t.body if isinstance(n,ast.Assign) and n.targets[0].id=='FFMPEG_VERSION'))")
+          SHA=$(python -c "import ast,sys;t=ast.parse(open('packaging/build_windows.py',encoding='utf-8').read());print(next(n.value.value for n in t.body if isinstance(n,ast.Assign) and n.targets[0].id=='FFMPEG_SOURCE_SHA256'))")
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o key.asc https://ffmpeg.org/ffmpeg-devel.asc
+          curl -sSfL -o src.tar.xz "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz"
+          curl -sSfL -o src.tar.xz.asc "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz.asc"
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --import key.asc
+          gpg --batch --status-fd 1 --verify src.tar.xz.asc src.tar.xz | tee status.txt
+          grep -q "^\[GNUPG:\] VALIDSIG $FPR " status.txt || { echo "Signaturen är inte FFmpegs"; exit 1; }
+          echo "${SHA}  src.tar.xz" | sha256sum -c -

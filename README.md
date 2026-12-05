@@ -90,7 +90,7 @@ sin egen licens (LGPL/GPL); programmet anropar ffmpeg som ett fristående progra
 
 Windows-paketet skickar med ffmpeg 9.0.2 från gyan.dev (GPL v3) i mappen `ffmpeg/`, tillsammans med
 ffmpegs licenstext, README (med byggkonfiguration) och `KALLKOD.txt`. ffmpegs källkod läggs
-bredvid zip-filen i varje GitHub Release. Licenstexterna för Python och Tcl/Tk ligger i
+bredvid zip-filen i varje GitHub Release. Licenstexten för Python ligger i
 `licenser/`, och alla komponenter listas i `TREDJEPART.txt`. Se [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html).
 
 OL Video Maker är inte kopplat till eller godkänt av Livelox.
