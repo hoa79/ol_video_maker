@@ -41,6 +41,9 @@ jobs:
         run: |
           $app = "build_win/paket/OL Video Maker"
           & "$app/ffmpeg/ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+          # Licens: ffmpeg får inte vara byggd med icke-fria delar (då får den inte delas ut).
+          $conf = (& "$app/ffmpeg/ffmpeg.exe" -hide_banner -buildconf) -join "`n"
+          if ($conf -match "enable-nonfree|libfdk") { throw "ffmpeg innehåller icke-fria delar (nonfree/libfdk)" }
           foreach ($f in "licenser/Python_LICENSE.txt", "licenser/Tcl_license.txt", "licenser/Tk_license.txt", "ffmpeg/KALLKOD.txt", "Guide.html") {
             if (-not (Test-Path "$app/$f")) { throw "Saknas: $f" }
           }
