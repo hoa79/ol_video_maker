@@ -38,7 +38,7 @@ STEP = 0.5            # sekunder mellan uppdateringar av siffran, pilen och löp
 # per stegpar, från långsammast till snabbast.
 RUN_FRAMES = 12
 PERIODS = (1.25, 1.0, 0.8, 0.62, 0.45)
-RUN_SCALE = 1.9                       # figurenheter -> Full HD-pixlar
+RUN_SCALE = 1.5                       # figurenheter -> Full HD-pixlar
 RUN_BOX = (-17.0, -54.0, 17.0, 3.0)   # löparens bild: x0, y0, x1, y1 i figurenheter (fötter vid 0,0)
 
 LEGEND_X, LEGEND_W, LEGEND_H = 32, 150, 8
@@ -79,19 +79,30 @@ def speed_level(speed: float, lo: float, hi: float) -> int:
     return min(len(PERIODS) - 1, int(f * len(PERIODS)))
 
 
-def runner_shapes(frame: int, lean: float = 10.0) -> List[Shape]:
-    """Löparen i bildruta frame (0..RUN_FRAMES-1), fötterna kring 0,0, i figurenheter."""
+def runner_legs(frame: int) -> List[List[Tuple[float, float]]]:
+    """Löparens två ben (höft, knä, fot) i bildruta frame, i figurenheter. Löparen springer åt
+    höger. Låret pendlar framåt (positiv vinkel) och bakåt. Knäet böjs mest när låret är på väg
+    framåt (foten lyfts upp bakom) och är nästan rakt när foten är i marken och låret går bakåt.
+    Böjs knäet i fel halva av steget ser benen ut att gå baklänges (issue #32)."""
     a = 2 * math.pi * frame / RUN_FRAMES
-    bounce = 1.2 * abs(math.sin(a))
-    hip = (0.0, -22.0 - bounce)
+    hip = (0.0, -22.0 - 1.2 * abs(math.sin(a)))
     leg_len = 11.5
-    paths = []
+    legs = []
     for off in (0.0, math.pi):
         th = math.radians(38) * math.sin(a + off)
         knee = (hip[0] + leg_len * math.sin(th), hip[1] + leg_len * math.cos(th))
-        sh = th - math.radians(70) * max(0.0, -math.cos(a + off))
+        swing = max(0.0, math.cos(a + off))       # > 0 när låret förs framåt
+        sh = th - math.radians(12) - math.radians(85) * swing ** 1.5
         foot = (knee[0] + leg_len * math.sin(sh), knee[1] + leg_len * math.cos(sh))
-        paths.append([hip, knee, foot])
+        legs.append([hip, knee, foot])
+    return legs
+
+
+def runner_shapes(frame: int, lean: float = 10.0) -> List[Shape]:
+    """Löparen i bildruta frame (0..RUN_FRAMES-1), fötterna kring 0,0, i figurenheter."""
+    a = 2 * math.pi * frame / RUN_FRAMES
+    paths = runner_legs(frame)
+    hip = paths[0][0]
     sho = (hip[0] + 4 * math.sin(math.radians(lean)) + 2, hip[1] - 16)
     paths.append([hip, sho])
     for off in (0.0, math.pi):
