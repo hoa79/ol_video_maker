@@ -313,6 +313,7 @@ class State:
                            "min": min(hr.bpm) if hr.bpm else None,
                            "max": max(hr.bpm) if hr.bpm else None,
                            "minutes": max(1, round(hr.duration / 60)),
+                           "zones": hr.zones, "zoneSource": hr.zone_source,
                            "terrain": self._terrain_info()}
             return {
                 "version": __version__,

@@ -208,6 +208,11 @@ Du kan alltid klicka på **Tillbaka** och ändra.
    Med pulsfil visas hela loppets pulskurva i det svarta fältet under headcam-bilden. Den stora
    siffran till vänster är pulsen just då, och det röda hjärtat på kurvan slår i samma takt
    som ditt hjärta.
+   Har klockan sparat dina pulszoner (Garmin gör det) visar skylten bredvid siffran vilken
+   zon du är i just nu, till exempel **ZON 4 Tröskel**. Kurvan och siffran får zonens färg:
+   grå för zon 1, blå för zon 2, grön för zon 3, orange för zon 4 och röd för zon 5. Zonerna är
+   samma som i Garmin Connect. Finns bara din maxpuls i filen räknas zonerna ut från den
+   (50, 60, 70, 80 och 90 procent av maxpulsen). Finns ingen av dem visas pulsen utan zoner.
    Med placering visas en linje från start till mål med kontrollerna. Du och de du valde är
    prickar på linjen, där ni var vid samma lopptid. Siffran vid namnet är placeringen vid
    senaste kontrollen. En grön springande figur vinner minst 3 placeringar på sträckan, en

@@ -213,7 +213,8 @@ def fit():
         pulse += (target - pulse) * 0.03 + rr.uniform(-1, 1)
         hr.append((T0 + pre + s, int(pulse)))
         ter.append((alt, v + rr.uniform(-0.15, 0.15)))
-    write_fit(OUT + "/Morning_Run.fit", hr, ter)
+    # Pulszonerna som klockan sparar (time_in_zone), påhittade gränser.
+    write_fit(OUT + "/Morning_Run.fit", hr, ter, zone_bounds=[110, 128, 146, 160, 172, 190])
     json.dump({"T0": T0, "pre": pre, "race": times[-1], "hcStart": HC_START, "llStart": LL_LEAD}, open(OUT + "/fit_meta.json", "w"))
 
 
