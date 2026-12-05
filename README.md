@@ -58,7 +58,7 @@ Programmets villkor finns i [VILLKOR.md](docs/VILLKOR.md).
 3. GitHub bygger paketet och lägger zip-filen och ffmpegs källkod i releasen. Det tar några
    minuter. Tills dess finns bara källkodsfilerna som GitHub alltid lägger till.
 4. Ladda ner zip-filen och dela den, till exempel via OneDrive, Google Drive eller WeTransfer.
-   **Dela också `ffmpeg-7.1.tar.xz`** från samma release (ffmpegs licens, GPL, kräver att
+   **Dela också `ffmpeg-9.0.2.tar.xz`** från samma release (ffmpegs licens, GPL, kräver att
    källkoden finns tillgänglig för den som får programmet). Är repot publikt räcker en länk
    till releasen.
 
@@ -80,7 +80,7 @@ Provkör sidan utan fönster: `OLVM_NO_WINDOW=1 python -m ol_video_maker` skrive
 Pulsfilen från klockan (.fit) läses av en egen liten läsare i `ol_video_maker/fitfile.py`,
 så inget extra bibliotek behövs. Sträcktiderna från Livelox tolkas i `ol_video_maker/splits.py`
 och placeringslinjen ritas i `ol_video_maker/placing_video.py` (ffmpegs ass-filter).
-- Bygga Windows-paketet för hand (på Windows): `pip install markdown==3.7` (med Python från python.org) och sedan
+- Bygga Windows-paketet för hand (på Windows): `pip install --require-hashes -r packaging/requirements-build.txt` (med Python från python.org) och sedan
   `python packaging/build_windows.py --version 0.8.0-beta`. Paketet hamnar i `build_win/`.
 
 ## Licens
@@ -88,9 +88,9 @@ och placeringslinjen ritas i `ol_video_maker/placing_video.py` (ffmpegs ass-filt
 Koden är licensierad under MIT (se [LICENSE](LICENSE)). ffmpeg installeras separat och har
 sin egen licens (LGPL/GPL); programmet anropar ffmpeg som ett fristående program.
 
-Windows-paketet skickar med ffmpeg 7.1 från gyan.dev (GPL v3) i mappen `ffmpeg/`, tillsammans med
+Windows-paketet skickar med ffmpeg 9.0.2 från gyan.dev (GPL v3) i mappen `ffmpeg/`, tillsammans med
 ffmpegs licenstext, README (med byggkonfiguration) och `KALLKOD.txt`. ffmpegs källkod läggs
-bredvid zip-filen i varje GitHub Release. Licenstexterna för Python och Tcl/Tk ligger i
+bredvid zip-filen i varje GitHub Release. Licenstexten för Python ligger i
 `licenser/`, och alla komponenter listas i `TREDJEPART.txt`. Se [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html).
 
 OL Video Maker är inte kopplat till eller godkänt av Livelox.

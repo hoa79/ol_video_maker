@@ -60,7 +60,7 @@ Utförlig hjälp: [installationsguiden](https://github.com/hoa79/ol_video_maker/
 ## Filer
 
 - **OL_Video_Maker_..._windows.zip**: programmet, med Python och ffmpeg inbyggt.
-- **ffmpeg-7.1.tar.xz**: källkoden till ffmpeg som följer med programmet (krävs av ffmpegs
+- **ffmpeg-9.0.2.tar.xz**: källkoden till ffmpeg som följer med programmet (krävs av ffmpegs
   licens, GPL v3). Du behöver inte ladda ner den för att använda programmet.
 
 Delar du zip-filen vidare, dela också källkodsfilen eller en länk till den här sidan.

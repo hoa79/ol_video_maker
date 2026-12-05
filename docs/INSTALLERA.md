@@ -24,7 +24,7 @@ Python och ffmpeg (som gör själva videon) följer med i mappen.
 
    > **Ladda inte ner "Source code (zip)" eller "Source code (tar.gz)".** De filerna lägger
    > GitHub till automatiskt. De innehåller bara programkoden och går inte att starta.
-   > Du behöver inte heller **ffmpeg-7.1.tar.xz**. Den finns där av licensskäl.
+   > Du behöver inte heller **ffmpeg-9.0.2.tar.xz**. Den finns där av licensskäl.
 
 4. Vänta tills nedladdningen är klar. Filen hamnar i mappen **Hämtade filer**.
 

@@ -4,7 +4,7 @@ Programmet startar en liten webbserver som bara den egna datorn når (127.0.0.1)
 öppnar sidan i ett eget appfönster i Microsoft Edge (finns i Windows 10 och 11). Edge
 ritar text och bilder skarpt i alla skalningar (125 %, 150 % …). Inga nya program eller
 bibliotek behövs: servern är Pythons egen http.server, och filväljarna är Windows egna
-(via tkinter som redan följer med Python).
+(i Windows via Windows egna rutor, annars via tkinter).
 
 Guiden har fem steg:
 1. Välj filmer (och frivilligt vad som visas under filmen: puls, höjd och fart eller placering)
@@ -1532,15 +1532,22 @@ def main() -> None:
 
 def selftest() -> str:
     """Kontroll av det paketerade programmet (används i bygget): filväljare, ffmpeg, sidan."""
-    import tkinter as tk
+    import zlib
     lines = []
-    root = tk.Tk()
-    root.withdraw()
-    lines.append(f"Tk {root.tk.call('info', 'patchlevel')}")
-    root.destroy()
     if os.name == "nt":
+        # Windows-paketet har inget Tcl/Tk: filrutor och felrutan använder Windows egna.
+        import ctypes
+        ctypes.windll.user32.MessageBoxW  # type: ignore[attr-defined]  # finns funktionen?
         from .filedialogs import check
         lines.append(check())
+    else:
+        import tkinter as tk
+        root = tk.Tk()
+        root.withdraw()
+        lines.append(f"Tk {root.tk.call('info', 'patchlevel')}")
+        root.destroy()
+    zlib.decompress(zlib.compress(b"olvm"))  # behövs för zip-filer från Garmin
+    lines.append("zlib fungerar")
     for name in ("index.html", "app.css", "app.js"):
         if not os.path.isfile(os.path.join(WEB_DIR, name)):
             raise VideoMakerError(f"Sidan saknas: {name}")
@@ -1660,12 +1667,18 @@ def show_startup_error(exc: BaseException) -> None:
     if log_path:
         msg += f"\n\nDetaljer finns i filen:\n{log_path}"
     try:
-        import tkinter as tk
-        from tkinter import messagebox
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror("OL Video Maker", msg)
-        root.destroy()
+        if os.name == "nt":
+            import ctypes
+            MB_ICONERROR, MB_SETFOREGROUND = 0x10, 0x10000
+            ctypes.windll.user32.MessageBoxW(  # type: ignore[attr-defined]
+                None, msg, "OL Video Maker", MB_ICONERROR | MB_SETFOREGROUND)
+        else:
+            import tkinter as tk
+            from tkinter import messagebox
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showerror("OL Video Maker", msg)
+            root.destroy()
     except Exception:
         pass
 
