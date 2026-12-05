@@ -2,7 +2,8 @@
 sparar FIT).
 
 FIT är Garmins binärformat med en publicerad beskrivning. Vi läser bara det vi behöver: tid, puls,
-höjd och fart i "record"-meddelandena. Läsaren är skriven här med bara Pythons standardbibliotek,
+höjd och fart i "record"-meddelandena, och pulszonerna (zongränserna eller maxpulsen) som klockan
+sparar i "time_in_zone" och "zones_target". Läsaren är skriven här med bara Pythons standardbibliotek,
 så inget extra bibliotek (och ingen extra licens) behövs.
 
 Formatet i korthet:
@@ -36,6 +37,17 @@ FIELD_ENH_ALTITUDE = 78       # uint32, samma skala som altitude men större omf
 FIELD_ENH_SPEED = 73          # uint32, värde / 1000 m/s
 _WANTED = (FIELD_HEART_RATE, FIELD_ALTITUDE, FIELD_SPEED, FIELD_ENH_ALTITUDE, FIELD_ENH_SPEED)
 
+# Pulszoner. time_in_zone har zongränserna som klockan använde (samma som i Garmin Connect):
+# sex värden, där det första är toppen av "zon 0" (vila) och de övriga toppen av zon 1–5.
+# zones_target har maxpulsen; finns inga gränser räknas zonerna ut från den.
+MSG_SESSION = 18
+MSG_ZONES_TARGET = 7
+FIELD_ZT_MAX_HR = 1
+MSG_TIME_IN_ZONE = 216
+FIELD_TIZ_REF_MESG = 0
+FIELD_TIZ_HR_BOUNDS = 6
+FIELD_TIZ_MAX_HR = 11
+ZONE_PERCENT = (0.5, 0.6, 0.7, 0.8, 0.9)   # zon 1–5 börjar vid 50/60/70/80/90 % av maxpulsen
 # Bastyp (de 5 låga bitarna) -> (struct-tecken, storlek, ogiltigt värde)
 _BASE_TYPES = {
     0x00: ("B", 1, 0xFF),        # enum
@@ -99,8 +111,70 @@ def _sample(d: "_Def", data: bytes, p: int, ts: int) -> Sample:
                   None if speed is None else speed / 1000.0)
 
 
-def read_samples(data: bytes, name: str = "filen") -> List[Sample]:
-    """Alla mätvärden (record-meddelanden) ur FIT-data, sorterade på tid."""
+def _read_bytes(data: bytes, pos: int, size: int, base: int) -> List[int]:
+    """Alla värden i ett uint8-fält (en lista i FIT), utan ogiltiga värden."""
+    if base & 0x1F not in (0x00, 0x02):
+        return []
+    return [v for v in data[pos:pos + size] if v != 0xFF]
+
+
+def _zone_info(d: "_Def", data: bytes, p: int, info: Dict[str, list]) -> None:
+    """Spara zongränser och maxpuls ur time_in_zone/zones_target i info."""
+    q = p
+    ref = None
+    bounds: List[int] = []
+    for num, size, base in d.fields:
+        if d.global_num == MSG_TIME_IN_ZONE:
+            if num == FIELD_TIZ_REF_MESG:
+                ref = _read_int(data, q, size, base, d.endian)
+            elif num == FIELD_TIZ_HR_BOUNDS:
+                bounds = _read_bytes(data, q, size, base)
+            elif num == FIELD_TIZ_MAX_HR:
+                v = _read_int(data, q, size, base, d.endian)
+                if v:
+                    info.setdefault("max", []).append(v)
+        elif num == FIELD_ZT_MAX_HR:
+            v = _read_int(data, q, size, base, d.endian)
+            if v:
+                info.setdefault("max", []).append(v)
+        q += size
+    if bounds:
+        info.setdefault("bounds", []).append((ref, bounds))
+
+
+def _valid_bounds(b: Sequence[int]) -> bool:
+    return (len(b) == 6 and 40 <= b[0] and b[-1] <= 250
+            and all(b[i] < b[i + 1] for i in range(5)))
+
+
+def pick_zones(info: Dict[str, list]) -> Tuple[Optional[List[int]], str]:
+    """Zongränserna [topp zon 0, topp zon 1, …, topp zon 5] och var de kom ifrån:
+    "klockan" (gränserna i filen), "maxpuls" (50–90 % av maxpulsen i filen) eller ("", None)."""
+    cands = info.get("bounds", [])
+    # Helst gränserna för hela passet (session), annars de första som ser rimliga ut.
+    for want_session in (True, False):
+        for ref, b in cands:
+            if (ref == MSG_SESSION) == want_session and _valid_bounds(b):
+                return list(b), "klockan"
+    for m in info.get("max", []):
+        if 100 <= m <= 250:
+            return [int(round(m * f)) for f in ZONE_PERCENT] + [m], "maxpuls"
+    return None, ""
+
+
+def zone_of(bpm: float, bounds: Sequence[int]) -> int:
+    """Pulszonen (1–5) för en puls, 0 = under zon 1. Över maxpulsen räknas som zon 5."""
+    for z in range(5):
+        if bpm <= bounds[z]:
+            return z
+    return 5
+
+
+def read_samples(data: bytes, name: str = "filen",
+                 info: Optional[Dict[str, list]] = None) -> List[Sample]:
+    """Alla mätvärden (record-meddelanden) ur FIT-data, sorterade på tid. info: om given fylls
+    den med zongränser och maxpuls (se pick_zones)."""
+    zone_msgs = (MSG_TIME_IN_ZONE, MSG_ZONES_TARGET) if info is not None else ()
     out: List[Sample] = []
     pos = 0
     files = 0
@@ -132,6 +206,8 @@ def read_samples(data: bytes, name: str = "filen") -> List[Sample]:
                         break
                     if d.global_num == MSG_RECORD and ts is not None:
                         out.append(_sample(d, data, p, ts))
+                    elif d.global_num in zone_msgs:
+                        _zone_info(d, data, p, info)
                     p += d.size
                     continue
                 local = h & 0x0F
@@ -170,6 +246,8 @@ def read_samples(data: bytes, name: str = "filen") -> List[Sample]:
                     last_ts = ts
                 if d.global_num == MSG_RECORD and ts is not None:
                     out.append(_sample(d, data, p, ts))
+                elif d.global_num in zone_msgs:
+                    _zone_info(d, data, p, info)
                 p += d.size
         except (IndexError, ValueError, struct.error):
             if not out:
@@ -327,6 +405,13 @@ class HeartRate:
     bpm: List[int]
     name: str = ""
     terrain: Optional[Terrain] = None
+    # Pulszonernas gränser (se pick_zones) och var de kom ifrån ("klockan"/"maxpuls").
+    zones: Optional[List[int]] = None
+    zone_source: str = ""
+
+    def zone(self, bpm: float) -> Optional[int]:
+        """Pulszonen 0–5 för en puls, eller None om filen saknar zoner."""
+        return None if self.zones is None else zone_of(bpm, self.zones)
 
     @property
     def start(self) -> float:
@@ -400,7 +485,9 @@ def load_fit(path: str) -> HeartRate:
                 data = f.read()
     except (OSError, zipfile.BadZipFile):
         raise VideoMakerError(f"Kunde inte öppna filen {name}.")
-    all_samples = read_samples(data, name)
+    info: Dict[str, list] = {}
+    all_samples = read_samples(data, name, info)
+    zones, zone_source = pick_zones(info)
     samples = [(smp.t, smp.hr) for smp in all_samples if smp.hr]
     terrain = Terrain.from_samples(all_samples)
     if len(samples) < 10:
@@ -410,14 +497,26 @@ def load_fit(path: str) -> HeartRate:
         raise VideoMakerError(
             f"Filen {name} innehåller varken puls eller GPS. Hade klockan pulsmätning eller "
             "GPS på under loppet?")
-    return HeartRate([float(t) for t, _ in samples], [v for _, v in samples], name, terrain)
+    return HeartRate([float(t) for t, _ in samples], [v for _, v in samples], name, terrain,
+                     zones, zone_source)
 
 
 def write_fit(path: str, samples: Sequence[Tuple[float, int]],
-              terrain: Optional[Sequence[Tuple[float, float]]] = None) -> None:
+              terrain: Optional[Sequence[Tuple[float, float]]] = None,
+              zone_bounds: Optional[Sequence[int]] = None,
+              max_hr: Optional[int] = None) -> None:
     """Skriv en enkel FIT-fil med puls (används i testerna). terrain: (höjd i m, fart i m/s)
-    för varje mätvärde, skrivs som enhanced_altitude och enhanced_speed."""
+    för varje mätvärde, skrivs som enhanced_altitude och enhanced_speed. zone_bounds: sex
+    zongränser som time_in_zone för passet; max_hr: maxpuls som zones_target."""
     body = bytearray()
+    if max_hr:
+        body += bytes([0x41, 0, 0]) + struct.pack("<H", MSG_ZONES_TARGET) + bytes([1])
+        body += bytes([FIELD_ZT_MAX_HR, 1, 0x02])
+        body += bytes([0x01, max_hr])
+    if zone_bounds:
+        body += bytes([0x42, 0, 0]) + struct.pack("<H", MSG_TIME_IN_ZONE) + bytes([2])
+        body += bytes([FIELD_TIZ_REF_MESG, 2, 0x84, FIELD_TIZ_HR_BOUNDS, len(zone_bounds), 0x02])
+        body += bytes([0x02]) + struct.pack("<H", MSG_SESSION) + bytes(zone_bounds)
     # Definition: lokalt meddelande 0 = record med timestamp (uint32) och heart_rate (uint8).
     body += bytes([0x40, 0, 0]) + struct.pack("<H", MSG_RECORD) + bytes([4 if terrain else 2])
     body += bytes([FIELD_TIMESTAMP, 4, 0x86, FIELD_HEART_RATE, 1, 0x02])

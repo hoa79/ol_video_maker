@@ -721,10 +721,28 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         if text_font:
             band_y = H - BAND_H * k
             ff = _escape_filter_value(text_font)
+            if b.zones:
+                from .pulse_video import ZONE_COLORS, hex_color, zone_chip_text, zone_name_text
+                zc = hex_color(ZONE_COLORS[b.first_zone])
+            else:
+                zc = "0xff5a6a"
             overlay += (
                 f",drawtext@pbpm=fontfile='{ff}':text='{b.first_bpm}':fontsize={66 * k}"
-                f":fontcolor=0xff5a6a:x={30 * k}:y={band_y + 30 * k}"
+                f":fontcolor={zc}:x={30 * k}:y={band_y + 30 * k}"
             )
+            if b.zones:
+                # Zonskylten bredvid siffran och zonens namn under den (design A, #30).
+                overlay += (
+                    f",drawtext@pzon=fontfile='{ff}':text='{zone_chip_text(b.first_zone)}'"
+                    f":expansion=none:fontsize={26 * k}:fontcolor=0x141414:box=1:boxcolor={zc}"
+                    f":boxborderw={10 * k}:x={190 * k}:y={band_y + 42 * k}"
+                )
+                if font:
+                    overlay += (
+                        f",drawtext@pzname=fontfile='{_escape_filter_value(font)}'"
+                        f":text='{zone_name_text(b.first_zone)}':expansion=none"
+                        f":fontsize={21 * k}:fontcolor={zc}:x={182 * k}:y={band_y + 94 * k}"
+                    )
             if font:
                 f2 = _escape_filter_value(font)
                 overlay += (

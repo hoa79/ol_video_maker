@@ -7,7 +7,8 @@ import unittest
 import zipfile
 
 from ol_video_maker.core import Job, MediaInfo, VideoMakerError, build_plan, render
-from ol_video_maker.fitfile import FIT_EPOCH, HeartRate, load_fit, read_heart_rate, write_fit
+from ol_video_maker.fitfile import (FIT_EPOCH, HeartRate, load_fit, pick_zones, read_heart_rate,
+                                    write_fit, zone_of)
 from ol_video_maker.pulse_video import PulseTrack
 
 from test_render import HAVE_FFMPEG, make_clip, pixel
@@ -115,6 +116,53 @@ class FitReading(unittest.TestCase):
         self.assertEqual(hr.window(T0, T0 + 1), (100, 100))
 
 
+class PulseZones(unittest.TestCase):
+    """Pulszonerna (#30): gränserna från klockan, annars 50–90 % av maxpulsen."""
+    BOUNDS = [112, 127, 139, 154, 167, 181]
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="olvm_zon_")
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_bounds_from_watch(self):
+        path = os.path.join(self.dir, "zoner.fit")
+        write_fit(path, race(300, 100), zone_bounds=self.BOUNDS, max_hr=190)
+        hr = load_fit(path)
+        self.assertEqual(hr.zones, self.BOUNDS)
+        self.assertEqual(hr.zone_source, "klockan")
+        self.assertEqual(len(hr.bpm), 300)  # pulsen läses som förut
+
+    def test_max_hr_fallback(self):
+        path = os.path.join(self.dir, "max.fit")
+        write_fit(path, race(300, 100), max_hr=190)
+        hr = load_fit(path)
+        self.assertEqual(hr.zones, [95, 114, 133, 152, 171, 190])
+        self.assertEqual(hr.zone_source, "maxpuls")
+
+    def test_no_zones(self):
+        path = os.path.join(self.dir, "utan.fit")
+        write_fit(path, race(300, 100))
+        hr = load_fit(path)
+        self.assertIsNone(hr.zones)
+        self.assertIsNone(hr.zone(150))
+
+    def test_bad_bounds_are_ignored(self):
+        info = {"bounds": [(18, [150, 140, 130, 120, 110, 100]), (19, [100, 110])],
+                "max": [300, 200]}
+        self.assertEqual(pick_zones(info), ([100, 120, 140, 160, 180, 200], "maxpuls"))
+        # Passets gränser (session) går före ett varvs.
+        info = {"bounds": [(19, [100, 110, 120, 130, 140, 150]), (18, self.BOUNDS)]}
+        self.assertEqual(pick_zones(info), (self.BOUNDS, "klockan"))
+        self.assertEqual(pick_zones({}), (None, ""))
+
+    def test_zone_of(self):
+        b = self.BOUNDS
+        self.assertEqual([zone_of(v, b) for v in (90, 112, 113, 127, 150, 160, 170, 200)],
+                         [0, 0, 1, 1, 3, 4, 5, 5])
+
+
 class StartSuggestion(unittest.TestCase):
     def test_finds_where_pulse_rises(self):
         for start in (300, 600, 1000):
@@ -148,6 +196,31 @@ class PulsePlan(unittest.TestCase):
             cmds = read(os.path.join(tmp, "puls_kommandon.txt"), "r")
             self.assertIn("overlay@phb", cmds)    # hjärtslag
             self.assertIn("drawtext@pbpm", cmds)  # siffran byts
+            self.assertNotIn("pzon", fg + cmds)    # ingen zonskylt utan zoner
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_zone_chip_changes_with_pulse(self):
+        hc = [MediaInfo("GH010001.MP4", 600.0, 1920, 1080, True)]
+        ll = MediaInfo("livelox.mp4", 600.0, 1280, 720, False)
+        times, bpm = map(list, zip(*race(1800, 300)))
+        hr = HeartRate(times, bpm, zones=[100, 120, 130, 140, 150, 190], zone_source="klockan")
+        tmp = tempfile.mkdtemp(prefix="olvm_test_")
+        try:
+            job = Job(["GH010001.MP4"], "livelox.mp4", "ut.mp4", headcam_sync=0, livelox_sync=0,
+                      end_time=500, pulse=PulseTrack(hr, offset=T0 + 200))
+            plan = build_plan(job, hc, ll, "libx264", font="/f.ttf", tmpdir=tmp)
+            fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+            self.assertIn("drawtext@pzon", fg)
+            self.assertIn("drawtext@pzname", fg)
+            self.assertIn("overlay=x=340:", fg)    # kurvan flyttad till höger för skylten
+            cmds = read(os.path.join(tmp, "puls_kommandon.txt"), "r")
+            # Vila (75) i början, sedan löpning (155) i zon 5.
+            self.assertIn("VILA", fg)
+            self.assertIn("text=ZON\u00a05\\:boxcolor=0xe8434f", cmds)
+            self.assertIn("text=Maximal", cmds)
+            # Pulsen fladdrar ±2 runt 155: skylten byts bara en gång till zon 5.
+            self.assertEqual(cmds.count("ZON\u00a05"), 1)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -189,6 +262,17 @@ class PulseRender(unittest.TestCase):
         col = [pixel(out, 0.3, x, y) for y in range(930, 1066, 4)]
         self.assertFalse(any(p[0] > 150 and p[1] < 120 for p in col), "kurvan är röd för tidigt")
         self.assertTrue(any(p[0] > 60 and abs(p[0] - p[1]) < 30 for p in col), "grå kurva saknas")
+
+    def test_zone_colors_in_video(self):
+        out = os.path.join(self.dir, "zon.mp4")
+        hr = HeartRate(self.hr.times, self.hr.bpm, zones=[90, 110, 130, 150, 160, 190],
+                       zone_source="klockan")
+        render(Job([self.hc], self.ll, out, headcam_sync=1, livelox_sync=0, lead_in=1,
+                   pulse=PulseTrack(hr, offset=T0)))
+        # 170 slag/min = zon 5: skylten (röd ruta) står till höger om siffran.
+        chip = [pixel(out, 6, x, 960) for x in range(195, 280, 6)]
+        self.assertTrue(any(p[0] > 180 and p[1] < 110 and p[2] < 120 for p in chip),
+                        f"zonskylten saknas: {chip}")
 
     def test_4_3_headcam_moves_up(self):
         out = os.path.join(self.dir, "puls43.mp4")
