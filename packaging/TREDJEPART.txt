@@ -6,12 +6,12 @@ följande fria program. Alla är gratis att använda och dela vidare.
 
 1. ffmpeg och ffprobe (mappen ffmpeg)
    Licens: GNU General Public License version 3 (se ffmpeg/LICENSE.txt).
-   Build: ffmpeg 7.1 "essentials" från www.gyan.dev.
-   Källkod: delas ut bredvid zip-filen (ffmpeg-7.1.tar.xz), se ffmpeg/KALLKOD.txt
+   Build: ffmpeg 9.0.2 "essentials" från www.gyan.dev.
+   Källkod: delas ut bredvid zip-filen (ffmpeg-9.0.2.tar.xz), se ffmpeg/KALLKOD.txt
    och ffmpeg/README.txt.
    OL Video Maker startar ffmpeg som ett fristående program.
 
-2. Python 3.12 från python.org ("OL Video Maker.exe", *.dll och mapparna DLLs och Lib)
+2. Python 3.14 från python.org ("OL Video Maker.exe", *.dll och mapparna DLLs och Lib)
    Licens: Python Software Foundation License, se licenser/Python_LICENSE.txt.
    Filen innehåller också licenserna för biblioteken som följer med Python,
    till exempel OpenSSL, libffi, zlib och expat.

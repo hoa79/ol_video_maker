@@ -13,13 +13,13 @@ Resultat:
         OL Video Maker.exe                 (Pythons signerade pythonw.exe med nytt namn)
         *.dll, DLLs/, Lib/, tcl/           (Python och Tcl/Tk från python.org)
         app/ol_video_maker/, app/sitecustomize.py (programmets kod och startfil)
-        python312._pth                     (Pythons sökvägar)
+        python3XX._pth                     (Pythons sökvägar)
         ffmpeg/ffmpeg.exe, ffprobe.exe, LICENSE.txt, README.txt, KALLKOD.txt
         licenser/Python_LICENSE.txt, Tcl_license.txt, Tk_license.txt
         Guide.html, Installationsguide.html, Villkor.html, Las_mig_forst.txt, LICENS.txt,
         TREDJEPART.txt
     build_win/OL_Video_Maker_<version>_windows.zip
-    build_win/ffmpeg-7.1.tar.xz            <- ffmpegs källkod, delas ut bredvid zip-filen
+    build_win/ffmpeg-9.0.2.tar.xz           <- ffmpegs källkod, delas ut bredvid zip-filen
 """
 
 from __future__ import annotations
@@ -42,14 +42,14 @@ APP_NAME = "OL Video Maker"
 
 # ffmpeg-build från gyan.dev (samma som "winget install Gyan.FFmpeg").
 # Fast version och kontrollsumma, så att vi alltid vet exakt vad som skickas med.
-FFMPEG_VERSION = "7.1"
+FFMPEG_VERSION = "9.0.2"
 FFMPEG_URL = ("https://github.com/GyanD/codexffmpeg/releases/download/"
               f"{FFMPEG_VERSION}/ffmpeg-{FFMPEG_VERSION}-essentials_build.zip")
-FFMPEG_SHA256 = "fa7d4d7e795db0e2503f49f105f46ed5852386f0cfdd819899be3b65ebde24fc"
-# Källkoden till exakt samma version (gyan-builden är gjord från taggen n7.1, commit b08d7969c5).
+FFMPEG_SHA256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba"
+# Källkoden till exakt samma version (gyan-builden är gjord från taggen n9.0.2, commit 946fcce07b).
 # GPL v3 kräver att vi själva tillhandahåller den bredvid binären (läggs i GitHub Release).
 FFMPEG_SOURCE_URL = f"https://ffmpeg.org/releases/ffmpeg-{FFMPEG_VERSION}.tar.xz"
-FFMPEG_SOURCE_SHA256 = "40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6"
+FFMPEG_SOURCE_SHA256 = ""  # TODO: fylls i från byggloggen
 FFMPEG_SOURCE_NAME = f"ffmpeg-{FFMPEG_VERSION}.tar.xz"
 RELEASES_URL = "https://github.com/hoa79/ol_video_maker/releases"
 ISSUES_URL = "https://github.com/hoa79/ol_video_maker/issues"
@@ -97,7 +97,7 @@ def portable_python(dist: str) -> str:
     # Startfilen: Python importerar sitecustomize automatiskt när det startar.
     shutil.copy(os.path.join(HERE, "olvm_start.py"),
                 os.path.join(app_dir, "app", "sitecustomize.py"))
-    # python312._pth: Python använder bara sökvägarna här och ignorerar PYTHONHOME,
+    # python3XX._pth: Python använder bara sökvägarna här och ignorerar PYTHONHOME,
     # PYTHONPATH, registret och användarens egna paket (en annan Python-installation på
     # datorn kan alltså inte störa). "import site" behövs för att sitecustomize ska köras.
     dll = f"python{sys.version_info.major}{sys.version_info.minor}"
@@ -128,7 +128,8 @@ def download(url: str, path: str, sha256: str) -> None:
     """Ladda ner (om det behövs) och kontrollera kontrollsumman."""
     if not os.path.isfile(path):
         print("Laddar ner", url, flush=True)
-        urllib.request.urlretrieve(url, path)
+        # Bara fasta https-adresser härifrån, och kontrollsumman kontrolleras nedan.
+        urllib.request.urlretrieve(url, path)  # nosec B310
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -233,7 +234,7 @@ def third_party_licenses(app_dir: str) -> None:
         print("Hittade licensfiler för Tcl/Tk:", terms, flush=True)
         for cand in terms:
             parts = [x.lower() for x in os.path.normpath(cand).split(os.sep)]
-            if any(x.startswith("tk8") for x in parts):
+            if any(x.startswith("tk8") or x.startswith("tk9") for x in parts):
                 found.setdefault("Tk_license.txt", cand)
             elif any(x.startswith("tcl8") or x.startswith("tcl9") for x in parts):
                 found.setdefault("Tcl_license.txt", cand)
