@@ -314,7 +314,7 @@ kbd{display:inline-block;min-width:30px;padding:3px 9px;border:1px solid var(--g
 .uopt{display:flex;align-items:flex-start;gap:10px;text-align:left;padding:10px 12px;border-radius:8px;border:2px solid var(--ghostBorder);background:var(--ghost)}
 .uopt:hover:not(:disabled){background:var(--ghostHover)}
 .uopt .radio{width:18px;height:18px;border-radius:50%;border:2px solid #b9ad8f;flex:none;margin-top:1px;position:relative;background:#fff}
-.uopt.on{border-color:var(--primary);background:var(--tint)}
+.uopt.on,.uopt.on:hover:not(:disabled){border-color:var(--primary);background:var(--tint)}
 .uopt.on .radio{border-color:var(--primary)}
 .uopt.on .radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--primary)}
 .uopt .ut{display:flex;flex-direction:column;gap:2px;min-width:0}
