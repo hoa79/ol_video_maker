@@ -9,7 +9,8 @@ from ol_video_maker.core import Job, MediaInfo, VideoMakerError, build_plan, ren
 from ol_video_maker.fitfile import (FIT_EPOCH, HeartRate, Terrain, load_fit, pace_text,
                                     read_samples, write_fit)
 from ol_video_maker.pulse_video import PulseTrack
-from ol_video_maker.terrain_video import (PERIODS, TerrainTrack, speed_color, speed_level)
+from ol_video_maker.terrain_video import (PERIODS, RUN_FRAMES, TerrainTrack, runner_legs,
+                                          speed_color, speed_level)
 
 from test_pulse import T0, fit_bytes, read
 from test_render import HAVE_FFMPEG, make_clip, pixel
@@ -119,6 +120,31 @@ class Colors(unittest.TestCase):
         self.assertEqual(speed_level(5.0, 1.0, 5.0), len(PERIODS) - 1)
         self.assertGreater(PERIODS[0], PERIODS[-1])          # snabbare fart = kortare steg
 
+
+
+class Runner(unittest.TestCase):
+    def test_foot_on_ground_moves_backwards(self):
+        """Löparen springer åt höger: foten som är i marken ska glida bakåt (åt vänster) från en
+        bild till nästa. Gick den framåt såg benen ut att gå baklänges (issue #32)."""
+        backwards = 0
+        for f in range(RUN_FRAMES):
+            now, nxt = runner_legs(f), runner_legs((f + 1) % RUN_FRAMES)
+            low = max(range(2), key=lambda i: now[i][2][1])   # lägst foten (störst y)
+            if nxt[low][2][0] < now[low][2][0]:
+                backwards += 1
+        self.assertGreaterEqual(backwards, RUN_FRAMES * 3 // 4)
+
+    def test_knee_bends_when_leg_swings_forward(self):
+        """Knäet böjs mest (foten lyfts bakom) när benet förs framåt, inte när det trycker bakåt."""
+        def bend(leg):
+            (hx, hy), (kx, ky), (fx, fy) = leg
+            return abs((kx - hx) * (fy - ky) - (ky - hy) * (fx - kx))   # 0 = rakt ben
+        q = RUN_FRAMES // 4
+        legs = runner_legs(0)    # ben 0: låret på väg framåt, ben 1: på väg bakåt
+        self.assertGreater(bend(legs[0]), 3 * bend(legs[1]))
+        self.assertLess(legs[0][2][1], legs[1][2][1])          # foten lyft bakom
+        legs = runner_legs(2 * q)
+        self.assertGreater(bend(legs[1]), 3 * bend(legs[0]))
 
 class TerrainPlan(unittest.TestCase):
     def setUp(self):
