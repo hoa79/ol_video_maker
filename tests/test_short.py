@@ -43,6 +43,22 @@ class Suggest(unittest.TestCase):
         # Kontrollbiten slutar strax efter stämplingen (10 + 700 s i headcam).
         self.assertAlmostEqual(k3.start, 10 + 700 - 6)
 
+    def test_controls_follow_race_time(self):
+        """#33: med målgång i filmen och sluttid räknas kontrollerna om som splits.race_time."""
+        sp = Splits(controls=["31", "32", "33", "34", "Mål"], lengths=[1] * 5, runners=[
+            runner("Du", [100, 300, 700, 900, 1000]),
+            runner("Bäst", [110, 290, 450, 640, 700]),
+        ])
+        # Filmen: start 10 s, mål 1210 s (1200 s film för 1000 s lopptid).
+        clips = suggest(hc_sync=10, end=1210, duration=2000, splits=sp, me=0, n_middle=2,
+                        race_end=1210, finish=1000)
+        k3 = [c for c in clips if c.name == "Kontroll 3"][0]
+        self.assertAlmostEqual(k3.start, 10 + 700 * 1.2 - 6)
+        # Skylten visar lopptiden (som placeringen), inte filmens tid.
+        mid = 10 + 700 * 1.2 - 2
+        self.assertEqual(label(Clip(mid - 4, 8, "Kontroll 3"), 10, race_end=1210, finish=1000),
+                         "Kontroll 3 · 11:38")
+
     def test_short_race(self):
         clips = suggest(hc_sync=2, end=8, duration=8)
         self.assertEqual([c.name for c in clips], ["Start"])
@@ -126,6 +142,21 @@ class RenderShort(unittest.TestCase):
             self.assertGreater(r, 180, y); self.assertGreater(g, 180, y)
         r, g, b = pixel(out, 1.0, 20, (MAP_Y + BOTTOM_Y) // 2)   # sidan: mörkare kopia
         self.assertLess(g, 120); self.assertGreater(g, 30)
+
+    def test_credit_does_not_cover_map(self):
+        """#31: "Karta: Livelox" står i det mörka bandet, inte över kartans kant."""
+        wide = os.path.join(self.tmp, "bred.mp4")
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "color=c=green:size=540x566:rate=30:duration=10",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", wide],
+                       check=True)
+        out = os.path.join(self.tmp, "kort_kredit.mp4")
+        job = ShortJob(headcam_files=[self.hc1], livelox_file=wide, output_file=out,
+                       clips=[Clip(0.5, 2, "Start")], headcam_sync=1, livelox_sync=0)
+        render_short(job)
+        for x, y in ((60, BOTTOM_Y - 50), (200, BOTTOM_Y - 40)):   # kartans nedre vänstra hörn
+            r, g, b = pixel(out, 1.0, x, y)
+            self.assertGreater(g, 90, (x, y)); self.assertLess(r, 80, (x, y))
 
     def test_too_long(self):
         job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll,

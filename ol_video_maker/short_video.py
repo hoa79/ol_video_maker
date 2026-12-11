@@ -13,8 +13,8 @@ Layout (1080 x 1920):
     |░░|                |░░|
     |░░| Livelox-kartan |░░|      hela inspelningen syns, inget beskärs. Det som blir över
     |░░|                |░░|      fylls med en suddig, mörkare kopia av kartan.
-    | Karta: Livelox        |
     +-----------------------+  1740
+    |    Karta: Livelox     |      källan i det mörka bandet, så den aldrig täcker kartan (#31)
     |  ==== förlopp ====    |      appens egen text hamnar här
     +-----------------------+  1920
 """
@@ -73,6 +73,10 @@ class ShortJob:
     headcam_flip: bool = False
     credit_text: Optional[str] = DEFAULT_CREDIT
     encoder: Optional[str] = None
+    # Lopptiden på skyltarna räknas som placeringslinjen (splits.race_time, #33):
+    # målgången i filmen (steg 3) och din sluttid från sträcktiderna, om de finns.
+    race_end: Optional[float] = None
+    finish: Optional[float] = None
 
 
 def short_path(output: str) -> str:
@@ -89,11 +93,14 @@ def race_clock(seconds: float) -> str:
     return f"{s // 60}:{s % 60:02d}"
 
 
-def label(clip: Clip, hc_sync: float, number: int = 0, count: int = 0) -> str:
-    """Texten överst i videon, t.ex. "Kontroll 7 · 23:14" eller "Bit 3 av 7 · 23:14"."""
+def label(clip: Clip, hc_sync: float, number: int = 0, count: int = 0,
+          race_end: Optional[float] = None, finish: Optional[float] = None) -> str:
+    """Texten överst i videon, t.ex. "Kontroll 7 · 23:14" eller "Bit 3 av 7 · 23:14".
+    Tiden är samma lopptid som placeringslinjen och klockan (splits.race_time)."""
+    from .splits import race_time
     if clip.name == "Start":
         return "Start"
-    t = race_clock(clip.start + clip.length / 2 - hc_sync)
+    t = race_clock(race_time(clip.start + clip.length / 2, hc_sync, race_end, finish))
     name = clip.name or (f"Bit {number} av {count}" if number and count else "")
     return f"{name} · {t}" if name else t
 
@@ -145,13 +152,19 @@ def add_clip(clips: List[Clip], clip: Clip, lo: float, hi: float) -> bool:
 
 
 def suggest(hc_sync: float, end: float, duration: float, splits: Optional["Splits"] = None,
-            me: Optional[int] = None, n_middle: int = 5) -> List[Clip]:
+            me: Optional[int] = None, n_middle: int = 5, race_end: Optional[float] = None,
+            finish: Optional[float] = None) -> List[Clip]:
     """Förvalda bitar: starten, n_middle bitar mitt i loppet och målgången.
 
     Har användaren klistrat in sträcktider och valt sig själv tas de kontroller där man var
     snabbast och där man tappade mest mot den bästa på sträckan. Kontrolltiderna kommer
     från sträcktiderna (inte från videons eller klockans tid). Annars sprids bitarna jämnt.
+    race_end/finish: målgången i filmen och sluttiden; då räknas sträcktiderna om till filmens
+    tid på samma sätt som splits.race_time (fast baklänges).
     """
+    scale = 1.0
+    if race_end is not None and finish and race_end > hc_sync:
+        scale = (race_end - hc_sync) / finish
     end = min(end, duration)
     clips: List[Clip] = []
     if end - hc_sync < 10:
@@ -162,7 +175,8 @@ def suggest(hc_sync: float, end: float, duration: float, splits: Optional["Split
     punches = _punches(splits, me, n_middle) if splits is not None and me is not None else None
     if punches:
         for idx, t in punches:
-            add_clip(clips, Clip(hc_sync + t - BEFORE_PUNCH, CLIP_SECONDS, f"Kontroll {idx + 1}"),
+            add_clip(clips, Clip(hc_sync + t * scale - BEFORE_PUNCH, CLIP_SECONDS,
+                                 f"Kontroll {idx + 1}"),
                      0.0, finish.start)
     else:
         span = finish.start - (hc_sync + CLIP_SECONDS)
@@ -307,14 +321,16 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
          f"drawbox=x=0:y={BAR_Y}:w={BAR_X}:h={BAR_H}:color=0x151515:t=fill")
     if font:
         ff = _escape_filter_value(bold_font or font)
-        text = _escape_filter_value(label(clip, job.headcam_sync, index + 1, len(job.clips)))
+        text = _escape_filter_value(label(clip, job.headcam_sync, index + 1, len(job.clips),
+                                          job.race_end, job.finish))
         v += (f",drawtext=fontfile='{ff}':text='{text}':expansion=none:fontsize=46"
               f":fontcolor=white:box=1:boxcolor={PRIMARY}:boxborderw=16:x=48:y={LABEL_Y}")
         if job.credit_text:
             f2 = _escape_filter_value(font)
+            # I det mörka bandet ovanför förloppet, så att källan aldrig täcker kartan (#31).
             v += (f",drawtext=fontfile='{f2}':text='{_escape_filter_value(job.credit_text)}'"
-                  f":expansion=none:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.55"
-                  f":boxborderw=8:x=32:y={BOTTOM_Y}-text_h-32")
+                  f":expansion=none:fontsize=24:fontcolor=white@0.85"
+                  f":x=(w-text_w)/2:y={BOTTOM_Y}+({BAR_Y - BOTTOM_Y}-text_h)/2")
     v += ",format=yuv420p[v]"
     chains.append(v)
     if has_audio:

@@ -857,14 +857,18 @@ class State:
     def short_info(self) -> Dict[str, Any]:
         clips = self.clips or []
         sync = self.hc_sync or 0.0
+        finish = self.official_time() if self.splits is not None else None
         est = None
         speed = self.speeds.get("1")
         if speed and clips:
             # Ungefär som Full HD, plus en liten startkostnad per bit.
             est = short_video.total(clips) / max(speed, 1e-3) + 2 * len(clips) + 3
         return {"clips": [{"start": c.start, "length": c.length, "name": c.name,
-                           "race": c.start - sync,
-                           "label": short_video.label(c, sync, i + 1, len(clips))}
+                           # Lopptiden mitt i biten, som skylten (splits.race_time, #33).
+                           "raceMid": splitmod.race_time(c.start + c.length / 2, sync,
+                                                         self.end_time, finish),
+                           "label": short_video.label(c, sync, i + 1, len(clips),
+                                                      self.end_time, finish)}
                           for i, c in enumerate(clips)],
                 "total": short_video.total(clips), "max": short_video.MAX_SECONDS,
                 "clipSeconds": short_video.CLIP_SECONDS, "maxClips": short_video.MAX_CLIPS,
@@ -888,8 +892,9 @@ class State:
         me = self._index(self.me)
         if me is not None and not self.splits.runners[me].selectable:
             me = None
+        finish = self.official_time() if self.splits is not None else None
         self.clips = short_video.suggest(self.hc_sync, self._short_end(), self.hc_tl.duration,
-                                         self.splits, me)
+                                         self.splits, me, race_end=self.end_time, finish=finish)
         self.clips_suggested = True
 
     def short_reset(self, _body) -> Dict[str, Any]:
@@ -952,7 +957,9 @@ class State:
                            livelox_file=self.ll_tl.clips[0].path, output_file=out,
                            clips=[Clip(c.start, c.length, c.name) for c in self.clips],
                            headcam_sync=self.hc_sync or 0.0, livelox_sync=self.ll_sync or 0.0,
-                           headcam_flip=self.hc_flip, credit_text=credit)
+                           headcam_flip=self.hc_flip, credit_text=credit,
+                           race_end=self.end_time,
+                           finish=self.official_time() if self.splits is not None else None)
             est = self.short_info()["estimate"]
         self._start_render("short", job, "Skapar den korta videon…", open_when_done=False,
                            estimate=est, runner=render_short)
@@ -975,7 +982,10 @@ class State:
             self.current_output = job.output_file
             self.render = {"kind": kind, "text": text, "progress": 0.0, "ok": None, "path": None,
                            "error": None, "slept": 0, "awake": False, "seq": self.render["seq"] + 1,
-                           "left": estimate}
+                           "left": estimate,
+                           # Vilken sorts video (#31): bockar och "Titta på videon" i steg 5
+                           # gäller bara när samma sort är vald.
+                           "quality": None if kind == "preview" else self.quality}
 
         meter = vila.SleepMeter()
         eta = RemainingTime(estimate)

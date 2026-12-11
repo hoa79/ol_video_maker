@@ -14,10 +14,14 @@ Allt ritas av ffmpeg:
 Pulszoner (issue #30, design A "kurvan färgas efter zon"): om klockfilen har zongränser (eller
 en maxpuls) får den sprungna kurvan och siffran zonens färg, och en skylt "ZON 4" med zonens
 namn står bredvid siffran. Kurvan börjar då längre till höger så att skylten får plats.
+Skylten är en PAM-bild med rundade hörn (en rad per zon, beskärs med crop). Kurvans färg och
+skylten använder samma zonföljd (zone_series, med fördröjning), så de byter zon samtidigt
+(issue #48). Före första pulsvärdet syns ingen skylt.
 """
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
@@ -39,6 +43,9 @@ ZONE_CHIPS = ["VILA", "ZON 1", "ZON 2", "ZON 3", "ZON 4", "ZON 5"]
 ZONE_FILL = 0.24      # fyllningen under kurvan: zonfärgen så här mörk
 ZONE_HYST = 1.0       # slag/min över/under gränsen innan skylten byter zon (inget fladder)
 GX_ZONES = 340        # kurvans vänsterkant med zonskylt (180 utan)
+ZONE_STEP = 0.5       # sekunder mellan zonbyten/sifferbyten
+CHIP_X, CHIP_Y = 180, 32   # skyltens övre vänstra hörn i bandet (Full HD-pixlar)
+CHIP_W, CHIP_H, CHIP_R = 104, 46, 10   # skyltens storlek och hörnradie
 
 
 def hex_color(c) -> str:
@@ -79,7 +86,7 @@ class Band:
     max_bpm: Optional[int]
     first_bpm: str
     zones: bool = False    # zonskylt och zonfärger (filen hade zoner)
-    first_zone: int = 0
+    first_zone: Optional[int] = None   # None = ingen puls ännu, skylten göms
 
 
 def _y_of(bpm: float, lo: float, hi: float, h: int, pad: int) -> float:
@@ -153,6 +160,51 @@ def _draw_heart(size: int) -> bytes:
     return head + bytes(out)
 
 
+def _draw_chips(w: int, h: int, r: float) -> bytes:
+    """PAM-bild (RGBA) med en skylt med rundade hörn per zon, uppifrån zon 0 till zon 5."""
+    n = len(ZONE_COLORS)
+    out = bytearray(w * h * n * 4)
+    sub = 4
+    for py in range(h):
+        for px in range(w):
+            hit = 0
+            for sy in range(sub):
+                for sx in range(sub):
+                    x = px + (sx + 0.5) / sub
+                    y = py + (sy + 0.5) / sub
+                    dx = max(r - x, 0.0, x - (w - r))
+                    dy = max(r - y, 0.0, y - (h - r))
+                    if dx * dx + dy * dy <= r * r:
+                        hit += 1
+            if not hit:
+                continue
+            a = int(round(255 * hit / (sub * sub)))
+            for z, c in enumerate(ZONE_COLORS):
+                i = ((z * h + py) * w + px) * 4
+                out[i:i + 4] = bytes((c[0], c[1], c[2], a))
+    head = (b"P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+            % (w, h * n))
+    return head + bytes(out)
+
+
+def zone_series(hr: HeartRate, offset: float, t0: float, n: int,
+                step: float = ZONE_STEP) -> List[Optional[int]]:
+    """Zonen vid headcam-tiderna t0, t0+step, … (n st), med fördröjning så att zonen byts
+    först när pulsen är en bit över/under gränsen (inget fladder). None före första värdet.
+    Både kurvans färg och skylten använder denna följd, så de byter samtidigt."""
+    out: List[Optional[int]] = []
+    zone: Optional[int] = None
+    for i in range(n):
+        v = hr.at(t0 + i * step + offset)
+        if v is not None and hr.zones is not None:
+            z = zone_of(v, hr.zones)
+            if zone is None or (z > zone and v > hr.zones[z - 1] + ZONE_HYST) or \
+                    (z < zone and v <= hr.zones[z] - ZONE_HYST):
+                zone = z
+        out.append(zone)
+    return out
+
+
 def _write(path: str, data: bytes) -> str:
     with open(path, "wb") as f:
         f.write(data)
@@ -184,6 +236,17 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
         mid = (hi + lo) / 2
         lo, hi = mid - 20, mid + 20
 
+    # Zonföljden på ett rutnät med steget ZONE_STEP som börjar vid kurvans början (g0), så att
+    # kurvans färg och skylten byter zon vid samma tid. Rutnätet börjar tidigare om videon
+    # börjar före kurvan.
+    step = ZONE_STEP
+    a = g0 - math.ceil(max(0.0, g0 - start) / step) * step
+    n_grid = int(math.ceil((max(g1, start + duration) - a) / step)) + 2
+    zser = zone_series(hr, track.offset, a, n_grid, step) if zones else []
+
+    def zone_at(t: float) -> Optional[int]:
+        return zser[min(len(zser) - 1, max(0, int(math.floor((t - a) / step + 1e-9))))]
+
     # Kurvan, en y per kolumn (i dubbel storlek).
     W2, H2 = gw * SS, gh * SS
     ys: List[Optional[float]] = []
@@ -193,7 +256,8 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
         v = hr.at(t + track.offset)
         ys.append(None if v is None else _y_of(v, lo, hi, H2, pad * SS))
         if cols is not None:
-            cols.append(0 if v is None else zone_of(v, hr.zones))
+            z = zone_at(t)
+            cols.append(z if z is not None else (0 if v is None else zone_of(v, hr.zones)))
     r = 1.6 * k * SS
     red = _write(os.path.join(tmpdir, "puls_rod.ppm"),
                  _draw_curve(ys, W2, H2, RED, RED_FILL, r, cols))
@@ -202,6 +266,10 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
     hs, hb = 44 * k, 56 * k
     h_small = _write(os.path.join(tmpdir, "hjarta.pam"), _draw_heart(hs))
     h_big = _write(os.path.join(tmpdir, "hjarta_stort.pam"), _draw_heart(hb))
+    chips = None
+    if zones:
+        chips = _write(os.path.join(tmpdir, "zonskylt.pam"),
+                       _draw_chips(CHIP_W * k, CHIP_H * k, CHIP_R * k))
 
     # Hjärtats x (mitt) som funktion av videons tid t. Samma uttryck flyttar gränsen röd/grå.
     span = g1 - g0
@@ -209,16 +277,19 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
     cut = f"trunc({rel}*{gw})"
     x_expr = f"{gx}+{rel}*{gw}"
 
-    # Kommandon: hjärtats höjd och siffran varje halv sekund, stora hjärtat vid varje slag.
+    # Kommandon: hjärtats höjd och siffran varje halv sekund (vid rutnätets tider),
+    # stora hjärtat vid varje slag.
     lines: List[str] = []
     last_txt = None
-    step = 0.5
-    n = int(duration / step) + 1
     first_bpm = "–"
     zone: Optional[int] = None
-    first_zone = 0
-    for i in range(n):
-        tau = i * step
+    first_zone: Optional[int] = None
+    taus = [0.0]
+    j = int(math.floor((start - a) / step + 1e-9)) + 1
+    while a + j * step - start < duration:
+        taus.append(a + j * step - start)
+        j += 1
+    for i, tau in enumerate(taus):
         v = hr.at(start + tau + track.offset)
         if v is None:
             y = -1000
@@ -226,16 +297,12 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
         else:
             y = int(gy + _y_of(v, lo, hi, gh, pad) - hs / 2)
             txt = str(int(round(v)))
-        new_zone = zone
-        if zones and v is not None:
-            z = zone_of(v, hr.zones)
-            # Byt zon först när pulsen är en bit över/under gränsen, så skylten inte fladdrar.
-            if zone is None or (z > zone and v > hr.zones[z - 1] + ZONE_HYST) or \
-                    (z < zone and v <= hr.zones[z] - ZONE_HYST):
-                new_zone = z
+        new_zone = zone_at(start + tau) if zones else None
         if i == 0:
             first_bpm = txt
-            first_zone = new_zone or 0
+            first_zone = new_zone
+            zone = new_zone
+            last_txt = txt
         cmd = f"overlay@phs y {y}"
         if txt != last_txt or new_zone != zone:
             cmd += f", drawtext@pbpm reinit text={txt}"
@@ -244,7 +311,9 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
             last_txt = txt
         if zones and new_zone != zone and new_zone is not None:
             col = hex_color(ZONE_COLORS[new_zone])
-            cmd += (f", drawtext@pzon reinit text={zone_chip_text(new_zone)}\\:boxcolor={col}"
+            cmd += (f", crop@pzc y {new_zone * CHIP_H * k}"
+                    f", overlay@pzchip y {band_y + CHIP_Y * k}"
+                    f", drawtext@pzon reinit text={zone_chip_text(new_zone)}"
                     f", drawtext@pzname reinit text={zone_name_text(new_zone)}\\:fontcolor={col}")
         zone = new_zone
         lines.append(f"{tau:.2f} {cmd};")
@@ -270,7 +339,7 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
     # bildruta återanvänds). Med "-loop 1" lästes, avkodades och skalades bilderna om för
     # varje bildruta i videon, vilket kostade runt 10 % av renderingstiden.
     inputs = []
-    for p in (red, grey, h_small, h_big):
+    for p in (red, grey, h_small, h_big) + ((chips,) if chips else ()):
         inputs += ["-i", p]
     rep = f"loop=loop=-1:size=1,setpts=N/({fps})/TB"
     chains = [
@@ -282,7 +351,11 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
         f"[{i_hs}:v]format=rgba,{rep}[phs]",
         f"[{i_hb}:v]format=rgba,{rep}[phb]",
     ]
-    return Band(inputs=inputs, chains=chains, files=[red, grey, h_small, h_big, cmd_file],
+    if chips:
+        z0 = first_zone or 0
+        chains.append(f"[{first_input + 4}:v]format=rgba,{rep},"
+                      f"crop@pzc={CHIP_W * k}:{CHIP_H * k}:0:{z0 * CHIP_H * k}[pzc]")
+    return Band(inputs=inputs, chains=chains, files=[red, grey, h_small, h_big, cmd_file] + ([chips] if chips else []),
                 cmd_file=cmd_file, gx=gx, gy=gy, gw=gw, gh=gh, heart=hs, heart_big=hb,
                 x_expr=x_expr, max_bpm=max_bpm, first_bpm=first_bpm, zones=zones,
                 first_zone=first_zone)
