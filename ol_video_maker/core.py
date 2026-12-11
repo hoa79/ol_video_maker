@@ -710,13 +710,20 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
             f"[pm1][phs]overlay@phs=x='{b.x_expr}-{b.heart // 2}':y=-1000[pm2];"
             f"[pm2][phb]overlay@phb=x='{b.x_expr}-{b.heart_big // 2}':y=-1000"
         )
+        if b.zones:
+            # Zonskylten (rundade hörn, #48). Före första pulsvärdet står den utanför bilden.
+            from .pulse_video import CHIP_X, CHIP_Y
+            cy = H - BAND_H * k + CHIP_Y * k if b.first_zone is not None else -1000
+            overlay += f"[pm3];[pm3][pzc]overlay@pzchip=x={CHIP_X * k}:y={cy}"
         text_font = bold_font or font
         if text_font:
             band_y = H - BAND_H * k
             ff = _escape_filter_value(text_font)
             if b.zones:
-                from .pulse_video import ZONE_COLORS, hex_color, zone_chip_text, zone_name_text
-                zc = hex_color(ZONE_COLORS[b.first_zone])
+                from .pulse_video import (CHIP_H, CHIP_W, CHIP_X, CHIP_Y, ZONE_COLORS,
+                                          hex_color, zone_chip_text, zone_name_text)
+                shown = b.first_zone is not None
+                zc = hex_color(ZONE_COLORS[b.first_zone if shown else 0])
             else:
                 zc = "0xff5a6a"
             overlay += (
@@ -724,16 +731,19 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
                 f":fontcolor={zc}:x={30 * k}:y={band_y + 30 * k}"
             )
             if b.zones:
-                # Zonskylten bredvid siffran och zonens namn under den (design A, #30).
+                # Skylttexten på skylten och zonens namn under den (design A, #30).
+                chip_txt = zone_chip_text(b.first_zone) if shown else "\u00a0"
+                name_txt = zone_name_text(b.first_zone) if shown else "\u00a0"
                 overlay += (
-                    f",drawtext@pzon=fontfile='{ff}':text='{zone_chip_text(b.first_zone)}'"
-                    f":expansion=none:fontsize={26 * k}:fontcolor=0x141414:box=1:boxcolor={zc}"
-                    f":boxborderw={10 * k}:x={190 * k}:y={band_y + 42 * k}"
+                    f",drawtext@pzon=fontfile='{ff}':text='{chip_txt}'"
+                    f":expansion=none:fontsize={26 * k}:fontcolor=0x141414"
+                    f":x={CHIP_X * k}+({CHIP_W * k}-text_w)/2"
+                    f":y={band_y + CHIP_Y * k}+({CHIP_H * k}-text_h)/2"
                 )
                 if font:
                     overlay += (
                         f",drawtext@pzname=fontfile='{_escape_filter_value(font)}'"
-                        f":text='{zone_name_text(b.first_zone)}':expansion=none"
+                        f":text='{name_txt}':expansion=none"
                         f":fontsize={21 * k}:fontcolor={zc}:x={182 * k}:y={band_y + 94 * k}"
                     )
             if font:
