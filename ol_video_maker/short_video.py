@@ -5,16 +5,17 @@ några kontroller och målgången. Varje bit skapas för sig och bitarna fogas s
 att kodas om. Då behöver ffmpeg bara öppna en headcam-fil i taget (4K-avkodning på
 grafikkortet tål inte många filer samtidigt), och förloppet blir jämnt.
 
-Layout (1080 x 1920):
+Layout (1080 x 1920), skiss D2 som valdes 2026-12-11 (#56):
     +-----------------------+  0
-    | [Kontroll 7 · 23:14]  |      bitens namn ligger ovanpå headcam-bilden
-    |   Headcam (16:9)      |      hela headcam-bilden, inget beskärs
-    +-----------------------+  608
-    |░░|                |░░|
-    |░░| Livelox-kartan |░░|      hela inspelningen syns, inget beskärs. Det som blir över
-    |░░|                |░░|      fylls med en suddig, mörkare kopia av kartan.
-    +-----------------------+  1740
-    |    Karta: Livelox     |      källan i det mörka bandet, så den aldrig täcker kartan (#31)
+    |        .--------.     |      Livelox-kartan uppe till höger som ett lager ovanpå filmen.
+    |        | karta  |     |      Det vita i kartan tas bort (genomskinligt), kanterna tonas
+    |        '--------'     |      ut mjukt och en svag vit slöja bakom gör linjerna läsbara.
+    |                       |
+    |  Headcam i helbild    |      headcam fyller hela bilden; den liggande filmen beskärs på
+    |  (mitten av filmen)   |      sidorna till stående. Ingen skylt med kontroll och tid.
+    |                       |
+    |░░░░░░░░░░░░░░░░░░░░░░░|  1660 mjuk mörk toning nertill (läsbar text över filmen)
+    |    Karta: Livelox     |
     |  ==== förlopp ====    |      appens egen text hamnar här
     +-----------------------+  1920
 """
@@ -34,19 +35,33 @@ from .core import (DEFAULT_CREDIT, MediaInfo, Plan, ProgressCallback, VideoMaker
                    probe, same_file)
 
 if TYPE_CHECKING:  # pragma: no cover
+    from .clock_video import ClockTrack
+    from .placing_video import PlacingTrack
+    from .pulse_video import PulseTrack
     from .splits import Splits
+    from .terrain_video import TerrainTrack
 
 W, H = 1080, 1920
-HC_Y, HC_H = 0, 608         # headcam 16:9 i full bredd, bitens namn ligger ovanpå
-LABEL_Y = 40                # bitens namn
-BOTTOM_Y = 1740             # mörkt band med förloppet (appens text får täcka det)
-MAP_Y = HC_Y + HC_H
-MAP_H = BOTTOM_Y - MAP_Y    # 1132
-MAP_BG_BLUR = 30            # hur suddig kopian bakom kartan är
-MAP_BG_DIM = -0.25          # och hur mycket mörkare (eq=brightness)
+MAP_MAX_W, MAP_MAX_H = 700, 874   # största kartan uppe till höger (D2)
+MAP_MARGIN = 10             # avstånd till högerkanten
+MAP_TOP = 30                # avstånd till överkanten
+MAP_EDGE = 80               # så brett kartans kanter tonas ut (px)
+MAP_VEIL = 0.35             # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit)
+KEY_SIMILARITY = 0.12       # colorkey: så nära vitt som blir helt genomskinligt
+KEY_BLEND = 0.18            # och mjuk övergång därifrån (inga taggiga kanter)
+SHADE_H = 260               # mörk toning nertill bakom källan och förloppet
+SHADE_BAND_H = 560          # högre toning när puls, placering m.m. ligger nertill (#57)
+BAND_H = 180                # fältet för puls, placering, höjd och fart eller klocka (som i
+BAND_ZOOM = 1.5             # den vanliga videon) ritas 720 px brett och förstoras 1,5 gånger,
+BAND_SRC_W = 720            # så att texten blir läsbar på mobilen
+BAND_OUT_H = 270
+BAND_KEY = (0.06, 0.12)     # colorkey mot svart: bakgrunden blir genomskinlig, mörka fält halvt
+SHADE_MAX = 0.8             # så mörk den är längst ner
+BOTTOM_Y = H - 180          # överkanten på området där källan och förloppet står
 BAR_H = 12
-BAR_Y = BOTTOM_Y + 50       # förloppsstapeln i bandet, med marginal på sidorna
+BAR_Y = BOTTOM_Y + 50       # förloppsstapeln, med marginal på sidorna
 BAR_X = 48
+BAND_Y = BOTTOM_Y - BAND_OUT_H  # ligger direkt ovanför källan och förloppet
 FPS = "30"                  # mobilerna visar 30 bilder/s, och det går snabbt att skapa
 CLIP_SECONDS = 8.0          # en bit som användaren lägger till
 MAX_SECONDS = 60.0          # Reels, TikTok och Instagram: högst ca 1 minut
@@ -79,6 +94,12 @@ class ShortJob:
     # målgången i filmen (steg 3) och din sluttid från sträcktiderna, om de finns.
     race_end: Optional[float] = None
     finish: Optional[float] = None
+    # Det som är valt under videon (högst en), läggs ovanpå filmen nertill med genomskinlig
+    # bakgrund (#57). Samma spår som i den vanliga videon.
+    pulse: Optional["PulseTrack"] = None
+    placing: Optional["PlacingTrack"] = None
+    terrain: Optional["TerrainTrack"] = None
+    clock: Optional["ClockTrack"] = None
 
 
 def short_path(output: str) -> str:
@@ -247,10 +268,143 @@ def _pieces(clip: Clip, infos: Sequence[MediaInfo]) -> List[Tuple[MediaInfo, flo
     return out
 
 
+def map_size(ll_w: int, ll_h: int) -> Tuple[int, int]:
+    """Kartans storlek uppe till höger: hela inspelningen syns och får plats i
+    MAP_MAX_W x MAP_MAX_H (jämna mått)."""
+    s = min(MAP_MAX_W / max(1, ll_w), MAP_MAX_H / max(1, ll_h))
+    return max(2, int(ll_w * s) // 2 * 2), max(2, int(ll_h * s) // 2 * 2)
+
+
+def _smooth(d: float, edge: float) -> float:
+    """0 vid kanten, 1 en bit in, mjuk övergång (smoothstep)."""
+    x = min(1.0, max(0.0, d / edge))
+    return x * x * (3 - 2 * x)
+
+
+def _pam(w: int, h: int, rows) -> bytes:
+    head = (b"P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+            % (w, h))
+    return head + b"".join(rows)
+
+
+def _feather(w: int, h: int) -> Tuple[List[float], List[float]]:
+    edge = min(MAP_EDGE, w / 4, h / 4)
+    fx = [_smooth(min(x + 0.5, w - x - 0.5), edge) for x in range(w)]
+    fy = [_smooth(min(y + 0.5, h - y - 0.5), edge) for y in range(h)]
+    return fx, fy
+
+
+def mask_image(w: int, h: int) -> bytes:
+    """Grå PGM-bild: vit inne i kartan, mjukt mot svart vid kanterna. Kartans genomskinlighet
+    (efter colorkey) multipliceras med den, så att även färgade ytor tonas ut mot filmen."""
+    fx, fy = _feather(w, h)
+    head = b"P5\n%d %d\n255\n" % (w, h)
+    return head + b"".join(bytes(int(255 * fx[x] * fy[y] + 0.5) for x in range(w))
+                           for y in range(h))
+
+
+def veil_image(w: int, h: int) -> bytes:
+    """Den svaga vita slöjan bakom kartan, med samma mjuka kanter."""
+    fx, fy = _feather(w, h)
+    rows = []
+    for y in range(h):
+        rows.append(b"".join(b"\xff\xff\xff" + bytes((int(255 * MAP_VEIL * fx[x] * fy[y] + 0.5),))
+                             for x in range(w)))
+    return _pam(w, h, rows)
+
+
+def shade_image(height: int = SHADE_H) -> bytes:
+    """Mörk toning nertill: genomskinlig överst, SHADE_MAX svart längst ner."""
+    rows = []
+    for y in range(height):
+        a = int(255 * SHADE_MAX * _smooth(y, height - 1) + 0.5)
+        rows.append((b"\x00\x00\x00" + bytes((a,))) * W)
+    return _pam(W, height, rows)
+
+
+@dataclass
+class LayerFiles:
+    """Bilderna till kartlagret; skapas en gång för hela den korta videon."""
+    edge: str
+    veil: str
+    shade: str
+    map_w: int
+    map_h: int
+    shade_h: int = SHADE_H
+
+
+def write_layer_files(folder: str, ll_info: MediaInfo, band: bool = False) -> LayerFiles:
+    mw, mh = map_size(ll_info.width or 16, ll_info.height or 9)
+    sh = SHADE_BAND_H if band else SHADE_H
+    paths = []
+    for name, data in (("kant.pgm", mask_image(mw, mh)), ("slöja.pam", veil_image(mw, mh)),
+                       ("toning.pam", shade_image(sh))):
+        path = os.path.join(folder, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        paths.append(path)
+    return LayerFiles(paths[0], paths[1], paths[2], mw, mh, sh)
+
+
+def _band_chain(job: ShortJob, start: float, length: float,
+                fonts: Tuple[Optional[str], Optional[str]], cmd: List[str],
+                tmpdir: Optional[str]) -> Optional[Tuple[List[str]]]:
+    """Lägger till inputs i cmd och returnerar filterkedjorna som skapar [band] (W x BAND_OUT_H,
+    genomskinlig bakgrund), eller None om inget är valt under videon."""
+    if not any(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock)):
+        return None
+    if tmpdir is None:
+        tmpdir = tempfile.mkdtemp(prefix="olvm_kort_band_")
+    os.makedirs(tmpdir, exist_ok=True)
+    font, bold_font = fonts
+    # Duken: placeringen ritas med ASS-undertexter i Full HD-koordinater (1920 x 1080) och
+    # beskärs sedan; de andra ritas direkt i ett fält som är BAND_H högt.
+    cw, ch = (1920, 1080) if job.placing is not None else (BAND_SRC_W, BAND_H)
+    i_canvas = cmd.count("-i")
+    cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", f"color=c=black:s={cw}x{ch}:r={FPS}"]
+    first = cmd.count("-i")
+    chains: List[str] = []
+    ov = ""
+    if job.pulse is not None:
+        from .core import pulse_overlays
+        from .pulse_video import build_band
+        b = build_band(job.pulse, tmpdir, 1, BAND_SRC_W, ch, start, length, first, fps=FPS)
+        cmd += b.inputs
+        chains += b.chains
+        ov = pulse_overlays(b, 1, ch, font, bold_font)
+    elif job.placing is not None:
+        from .placing_video import build_band as build_placing
+        b = build_placing(job.placing, tmpdir, 1, BAND_SRC_W, start, length, first, (font, bold_font),
+                          _escape_filter_value)
+        cmd += b.inputs
+        chains += b.chains
+        ov = b.overlays
+    elif job.terrain is not None:
+        from .terrain_video import build_band as build_terrain
+        b = build_terrain(job.terrain, tmpdir, 1, BAND_SRC_W, ch, start, length, first, (font, bold_font),
+                          _escape_filter_value, fps=FPS)
+        cmd += b.inputs
+        chains += b.chains
+        ov = b.overlays
+    else:
+        from .clock_video import build_clock
+        b = build_clock(job.clock, tmpdir, 1, start, length, first, (font, bold_font),
+                        _escape_filter_value, fps=FPS, box_w=BAND_SRC_W, out_h=ch)
+        cmd += b.inputs
+        chains += b.chains
+        ov = b.overlays
+    sim, blend = BAND_KEY
+    chains.append(f"[{i_canvas}:v]format=yuv420p{ov},crop={BAND_SRC_W}:{BAND_H}:0:{ch - BAND_H},"
+                  f"scale={W}:{BAND_OUT_H}:flags=bicubic,format=rgb24,colorkey=color=0x000000:similarity={sim}:blend={blend}[band]")
+    return (chains,)
+
+
 def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_info: MediaInfo,
-                    encoder: str, out: str, font: Optional[str], bold_font: Optional[str],
-                    hwaccel: Optional[str], progress_from: float, progress_to: float) -> Plan:
+                    encoder: str, out: str, fonts: Tuple[Optional[str], Optional[str]],
+                    layer: LayerFiles, hwaccel: Optional[str], progress_from: float,
+                    progress_to: float, tmpdir: Optional[str] = None) -> Plan:
     clip = job.clips[index]
+    font, bold_font = fonts
     pieces = _pieces(clip, infos)
     if not pieces:
         raise VideoMakerError(f"Bit {index + 1} ligger utanför filmen.")
@@ -269,14 +423,17 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
     if not has_audio:
         cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i",
                 "anullsrc=channel_layout=stereo:sample_rate=48000"]
-    bar_idx = ll_idx + (1 if has_audio else 2)
+    nxt = ll_idx + (1 if has_audio else 2)
     bar_w = W - 2 * BAR_X
-    cmd += ["-f", "lavfi", "-i", f"color=c={PRIMARY}:s={bar_w}x{BAR_H}:r={FPS}"]
+    i_bar, i_track, i_edge, i_veil, i_shade = range(nxt, nxt + 5)
+    cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", f"color=c={PRIMARY}:s={bar_w}x{BAR_H}:r={FPS}",
+            "-f", "lavfi", "-t", f"{length:.3f}", "-i", f"color=c=0x5a5a5a:s={bar_w}x{BAR_H}:r={FPS}",
+            "-i", layer.edge, "-i", layer.veil, "-i", layer.shade]
 
     chains: List[str] = []
-    norm = (f"fps={FPS},scale={W}:{HC_H}:force_original_aspect_ratio=decrease"
-            f":force_divisible_by=2,pad={W}:{HC_H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,"
-            f"format=yuv420p")
+    # Headcam i helbild: mitten av filmen beskärs till 9:16 först (billigt) och skalas sedan.
+    norm = (f"fps={FPS},crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',"
+            f"scale={W}:{H}:flags=bicubic,setsar=1,format=yuv420p")
     afmt = "aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
     if n == 1:
         chains.append(f"[0:v:0]{norm}[hcv]")
@@ -293,43 +450,48 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
         chains.append(f"{pads}concat=n={n}:v=1:a={1 if has_audio else 0}[hcv]"
                       + ("[hca]" if has_audio else ""))
     flip = "hflip,vflip," if job.headcam_flip else ""
-    chains.append(f"[hcv]{flip}pad={W}:{H}:0:{HC_Y}:color=0x000000,"
-                  f"drawbox=x=0:y={BOTTOM_Y}:w={W}:h={H - BOTTOM_Y}:color=0x151515:t=fill[base]")
-    # Hela Livelox-inspelningen syns: den skalas så att den får plats i rutan (inget beskärs)
-    # och läggs mitt i. Det som blir över fylls med en suddig, mörkare kopia av samma bild,
-    # förstorad så att den täcker hela rutan.
-    # Den suddiga kopian görs i en fjärdedel av storleken; det går fortare och blir mjukare.
-    bw, bh = W // 8 * 2, MAP_H // 8 * 2
-    ll = (f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, str(FPS))}fps={FPS},setsar=1,format=yuv420p,split=2[llb][llf];"
-          f"[llb]scale={bw}:{bh}:force_original_aspect_ratio=increase,"
-          f"crop={bw}:{bh},boxblur={MAP_BG_BLUR // 4}:2,"
-          f"eq=brightness={MAP_BG_DIM},scale={W}:{MAP_H},setsar=1[llbg];"
-          f"[llf]scale={W}:{MAP_H}:force_original_aspect_ratio=decrease:force_divisible_by=2"
-          f":flags=bicubic,setsar=1[llfg];"
-          f"[llbg][llfg]overlay=x=(W-w)/2:y=(H-h)/2,format=yuv420p")
+    chains.append(f"[hcv]{flip}null[base]")
+    # Stillbilderna läses en gång och upprepas av loop-filtret (som i pulse_video).
+    rep = f"loop=loop=-1:size=1,setpts=N/({FPS})/TB"
+    # Slöjan och toningen görs om till videons färgformat redan här, en gång, i stället för
+    # i varje bildruta.
+    chains += [f"[{i_edge}:v]format=gray,{rep}[edge]",
+               f"[{i_veil}:v]format=yuva420p,{rep}[veil]",
+               f"[{i_shade}:v]format=yuva420p,{rep}[shade]"]
+    # Kartan: skalas till sin ruta och allt vitt görs genomskinligt (colorkey). Sedan tonas
+    # kanterna ut: genomskinligheten multipliceras med en mjuk mask (UX-granskningen av PR 63:
+    # färgade ytor som sjöar slutade annars tvärt vid kanten). Innan inspelningen börjar är
+    # rutan vit = genomskinlig.
+    mw, mh = layer.map_w, layer.map_h
+    mx, my = W - MAP_MARGIN - mw, MAP_TOP
+    ll = (f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, str(FPS))}fps={FPS},"
+          f"scale={mw}:{mh}:flags=bicubic,setsar=1,format=rgb24")
     if ll_delay > 0:
-        ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=black"
-    chains.append(ll + "[ll]")
-    v = (f"[base][ll]overlay=x=0:y={MAP_Y}:eof_action=repeat[m0];"
-         f"[m0]drawbox=x={BAR_X}:y={BAR_Y}:w={bar_w}:h={BAR_H}:color=0x3a3a3a:t=fill[m1];"
-         # Förloppet för hela den korta videon: fylls från progress_from till progress_to.
-         # Stapeln glider in från vänster; marginalen målas över efteråt.
-         f"[m1][{bar_idx}:v]overlay=eval=frame:y={BAR_Y}:shortest=1"
-         f":x='{BAR_X}-{bar_w}+{bar_w}*({progress_from:.5f}+{progress_to - progress_from:.5f}"
-         f"*min(t/{length:.3f},1))',"
-         f"drawbox=x=0:y={BAR_Y}:w={BAR_X}:h={BAR_H}:color=0x151515:t=fill")
-    if font:
-        ff = _escape_filter_value(bold_font or font)
-        text = _escape_filter_value(label(clip, job.headcam_sync, index + 1, len(job.clips),
-                                          job.race_end, job.finish))
-        v += (f",drawtext=fontfile='{ff}':text='{text}':expansion=none:fontsize=46"
-              f":fontcolor=white:box=1:boxcolor={PRIMARY}:boxborderw=16:x=48:y={LABEL_Y}")
-        if job.credit_text:
-            f2 = _escape_filter_value(font)
-            # I det mörka bandet ovanför förloppet, så att källan aldrig täcker kartan (#31).
-            v += (f",drawtext=fontfile='{f2}':text='{_escape_filter_value(job.credit_text)}'"
-                  f":expansion=none:fontsize=24:fontcolor=white@0.85"
-                  f":x=(w-text_w)/2:y={BOTTOM_Y}+({BAR_Y - BOTTOM_Y}-text_h)/2")
+        ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=white"
+    ll += (f",colorkey=color=0xFFFFFF:similarity={KEY_SIMILARITY}:blend={KEY_BLEND},"
+           f"format=rgba,split[lk1][lk2];[lk2]alphaextract[la];"
+           f"[la][edge]blend=all_mode=multiply:shortest=1[la2];[lk1][la2]alphamerge[ll]")
+    chains.append(ll)
+    # Förloppet för hela den korta videon: fylls från progress_from till progress_to. Stapeln
+    # glider in i sin grå ränna; det som hamnar utanför rännan klipps bort av overlay.
+    chains.append(f"[{i_track}:v][{i_bar}:v]overlay=eval=frame:y=0:shortest=1"
+                  f":x='-{bar_w}+{bar_w}*({progress_from:.5f}+{progress_to - progress_from:.5f}"
+                  f"*min(t/{length:.3f},1))'[bar]")
+    # Puls, placering, höjd och fart eller klocka (#57): samma bilder som i den vanliga videon
+    # ritas på en svart duk som är lika bred som Reels-videon, och det svarta görs genomskinligt.
+    band = _band_chain(job, clip.start, length, fonts, cmd, tmpdir)
+    v = (f"[base][veil]overlay=x={mx}:y={my}[m0];"
+         f"[m0][ll]overlay=x={mx}:y={my}:eof_action=repeat[m1];"
+         f"[m1][shade]overlay=x=0:y={H - layer.shade_h}[m2];"
+         f"[m2][bar]overlay=x={BAR_X}:y={BAR_Y}:eof_action=repeat")
+    if band is not None:
+        chains += band[0]
+        v += f"[m3];[m3][band]overlay=x=0:y={BAND_Y}"
+    if font and job.credit_text:
+        f2 = _escape_filter_value(font)
+        v += (f",drawtext=fontfile='{f2}':text='{_escape_filter_value(job.credit_text)}'"
+              f":expansion=none:fontsize=24:fontcolor=white@0.9:shadowcolor=black@0.6"
+              f":shadowx=2:shadowy=2:x=(w-text_w)/2:y={BOTTOM_Y}+({BAR_Y - BOTTOM_Y}-text_h)/2")
     v += ",format=yuv420p[v]"
     chains.append(v)
     if has_audio:
@@ -364,6 +526,9 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
     """Skapa den korta videon. Returnerar sökvägen till filen."""
     if not job.clips:
         raise VideoMakerError("Välj minst en bit till den korta videon.")
+    if sum(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock)) > 1:
+        raise VideoMakerError("Fältet under videon räcker till en sak: välj puls, höjd och fart, "
+                              "placering eller klocka.")
     if total(job.clips) > MAX_SECONDS + 0.5:
         raise VideoMakerError("Den korta videon får vara högst 60 sekunder. Ta bort en bit.")
     job.output_file = ensure_mp4(job.output_file)
@@ -375,9 +540,9 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
         raise VideoMakerError(f"Mappen finns inte: {out_dir}")
     infos = [probe(p) for p in job.headcam_files]
     ll_info = probe(job.livelox_file)
-    font = bold_font = None
+    fonts: Tuple[Optional[str], Optional[str]] = (None, None)
     if has_filter("drawtext"):
-        font, bold_font = find_font(), find_font(bold=True)
+        fonts = (find_font(), find_font(bold=True))
 
     encoder = choose_encoder(job.encoder)
     hwaccel = choose_hwaccel(infos[0])
@@ -389,6 +554,8 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
     whole = max(0.1, sum(lengths))
     tmp = tempfile.mkdtemp(prefix="olvm_kort_")
     try:
+        has_band = any(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock))
+        layer = write_layer_files(tmp, ll_info, band=has_band)
         for n_try, (enc, accel) in enumerate(attempts):
             last_try = n_try == len(attempts) - 1
             parts: List[str] = []
@@ -397,8 +564,8 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
             for i in range(len(job.clips)):
                 part = os.path.join(tmp, f"bit_{i + 1:02d}.mp4")
                 a, b = done / whole, (done + lengths[i]) / whole
-                plan = build_clip_plan(job, i, infos, ll_info, enc, part, font, bold_font,
-                                       accel, a, b)
+                plan = build_clip_plan(job, i, infos, ll_info, enc, part, fonts, layer,
+                                       accel, a, b, tmpdir=os.path.join(tmp, f"band_{i}"))
                 if log:
                     log("Kommando: " + " ".join(plan.cmd))
                 cb = None

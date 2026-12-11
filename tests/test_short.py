@@ -6,8 +6,9 @@ import tempfile
 import unittest
 
 from ol_video_maker.core import VideoMakerError
-from ol_video_maker.short_video import (BOTTOM_Y, MAP_Y, MAX_SECONDS, Clip, ShortJob, add_clip,
-                                        label, render_short, short_path, suggest, total)
+from ol_video_maker.short_video import (MAP_MARGIN, MAP_MAX_H, MAP_MAX_W, MAP_TOP, MAX_SECONDS,
+                                        W, Clip, ShortJob, add_clip, label, map_size,
+                                        render_short, short_path, suggest, total)
 from ol_video_maker.splits import Runner, Splits
 
 from test_render import HAVE_FFMPEG, make_clip, pixel, streams
@@ -110,53 +111,80 @@ class RenderShort(unittest.TestCase):
         self.assertEqual(v["codec_name"], "h264")
         self.assertEqual(a["codec_name"], "aac")
         self.assertAlmostEqual(float(info["format"]["duration"]), 6.0, delta=0.4)
-        # Headcam överst (röd i första biten), kartan under (grön), aldrig ovanpå varandra.
-        r, g, b = pixel(out, 1.0, 540, 400)
-        self.assertGreater(r, 180); self.assertLess(g, 80)
-        r, g, b = pixel(out, 1.0, 540, 1200)
-        self.assertGreater(g, 90); self.assertLess(r, 60)
-        # Kartan fyller hela rutan, även i kanterna (inga svarta fält): den suddiga kopian.
-        for x, y in ((4, 800), (1075, 1600)):
+        # Headcam fyller hela bilden (röd i första biten), även under och till vänster om kartan.
+        for x, y in ((100, 1000), (540, 1400), (100, 100)):
             r, g, b = pixel(out, 1.0, x, y)
-            self.assertGreater(g, 60, (x, y))
+            self.assertGreater(r, 180, (x, y)); self.assertLess(g, 80, (x, y))
+        # Kartan (grön, inget vitt) ligger uppe till höger, ovanpå filmen.
+        mw, mh = map_size(400, 400)
+        cx, cy = W - MAP_MARGIN - mw // 2, MAP_TOP + mh // 2
+        r, g, b = pixel(out, 1.0, cx, cy)
+        self.assertGreater(g, 90); self.assertLess(r, 90)
         # Andra kapitlet (blå) syns i sista biten.
-        r, g, b = pixel(out, 5.0, 540, 400)
+        r, g, b = pixel(out, 5.0, 100, 1000)
         self.assertGreater(b, 180); self.assertLess(r, 60)
 
-    def test_whole_tall_recording_is_visible(self):
-        """En smal, hög Livelox-inspelning (som guiden föreslår) beskärs inte: både översta och
-        nedersta kanten syns, och sidorna fylls med en suddig, mörkare kopia."""
-        tall = os.path.join(self.tmp, "hog.mp4")
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
-                        "color=c=green:size=320x540:rate=30:duration=10,"
-                        "drawbox=x=0:y=0:w=iw:h=20:color=yellow:t=fill,"
-                        "drawbox=x=0:y=ih-20:w=iw:h=20:color=yellow:t=fill",
-                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", tall],
-                       check=True)
-        out = os.path.join(self.tmp, "kort.mp4")
-        job = ShortJob(headcam_files=[self.hc1], livelox_file=tall, output_file=out,
-                       clips=[Clip(0.5, 2, "Start")], headcam_sync=1, livelox_sync=0)
-        render_short(job)
-        for y in (MAP_Y + 10, BOTTOM_Y - 10):          # gula kanterna överst och nederst syns
-            r, g, b = pixel(out, 1.0, 540, y)
-            self.assertGreater(r, 180, y); self.assertGreater(g, 180, y)
-        r, g, b = pixel(out, 1.0, 20, (MAP_Y + BOTTOM_Y) // 2)   # sidan: mörkare kopia
-        self.assertLess(g, 120); self.assertGreater(g, 30)
+    def test_map_size(self):
+        self.assertEqual(map_size(700, 874), (MAP_MAX_W, MAP_MAX_H))
+        self.assertEqual(map_size(1400, 1748), (MAP_MAX_W, MAP_MAX_H))
+        w, h = map_size(1920, 1080)                   # liggande inspelning: full bredd
+        self.assertEqual(w, MAP_MAX_W); self.assertLess(h, MAP_MAX_H)
+        w, h = map_size(320, 1080)                    # smal och hög: full höjd
+        self.assertLessEqual(h, MAP_MAX_H); self.assertLess(w, MAP_MAX_W)
+        self.assertEqual((w % 2, h % 2), (0, 0))
 
-    def test_credit_does_not_cover_map(self):
-        """#31: "Karta: Livelox" står i det mörka bandet, inte över kartans kant."""
-        wide = os.path.join(self.tmp, "bred.mp4")
+    def test_white_in_map_is_transparent(self):
+        """#56: det vita i kartan tas bort, så filmen syns igenom (med en svag vit slöja).
+        Kartans linjer (här en svart ruta mitt i) ligger kvar ovanpå filmen."""
+        white = os.path.join(self.tmp, "vit.mp4")
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
-                        "color=c=green:size=540x566:rate=30:duration=10",
-                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", wide],
+                        "color=c=white:size=400x500:rate=30:duration=10,"
+                        "drawbox=x=150:y=200:w=100:h=100:color=black:t=fill",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", white],
                        check=True)
-        out = os.path.join(self.tmp, "kort_kredit.mp4")
-        job = ShortJob(headcam_files=[self.hc1], livelox_file=wide, output_file=out,
+        out = os.path.join(self.tmp, "kort_vit.mp4")
+        job = ShortJob(headcam_files=[self.hc1], livelox_file=white, output_file=out,
                        clips=[Clip(0.5, 2, "Start")], headcam_sync=1, livelox_sync=0)
         render_short(job)
-        for x, y in ((60, BOTTOM_Y - 50), (200, BOTTOM_Y - 40)):   # kartans nedre vänstra hörn
-            r, g, b = pixel(out, 1.0, x, y)
-            self.assertGreater(g, 90, (x, y)); self.assertLess(r, 80, (x, y))
+        mw, mh = map_size(400, 500)
+        x0 = W - MAP_MARGIN - mw
+        r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 8)     # vitt: röd film + slöja
+        self.assertGreater(r, 200); self.assertGreater(g, 50); self.assertLess(g, 150)
+        r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 2)     # svarta rutan syns
+        self.assertLess(r, 80); self.assertLess(g, 80)
+
+    def test_clock_on_top_of_film(self):
+        """#57: det som är valt under videon (här klockan) ligger nertill ovanpå filmen, med
+        genomskinlig bakgrund: filmen (röd) syns runt siffrorna, och siffrorna är vita."""
+        from ol_video_maker.clock_video import ClockTrack
+        from ol_video_maker.short_video import BAND_OUT_H, BAND_Y
+        out = os.path.join(self.tmp, "kort_klocka.mp4")
+        job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll, output_file=out,
+                       clips=[Clip(0.5, 3, "Start")], headcam_sync=1, livelox_sync=0,
+                       clock=ClockTrack(race_start=1.0, finish=None))
+        render_short(job)
+        r, g, b = pixel(out, 2.0, W - 40, BAND_Y + 20)      # tomt i fältet: filmen syns
+        self.assertGreater(r, 120); self.assertLess(g, 60)
+        # Hela fältet läses en gång: finns det vita siffror?
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "2.0", "-i", out, "-frames:v", "1",
+                              "-vf", f"format=rgb24,crop={W}:{BAND_OUT_H}:0:{BAND_Y}",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True, check=True).stdout
+        whites = sum(1 for i in range(0, len(raw) - 2, 3)
+                     if raw[i] > 200 and raw[i + 1] > 200 and raw[i + 2] > 200)
+        self.assertGreater(whites, 500)
+
+    def test_two_things_under_video(self):
+        from ol_video_maker.clock_video import ClockTrack
+        from ol_video_maker.placing_video import PlacingTrack
+        from ol_video_maker.splits import Splits
+        sp = Splits(controls=["31", "Mål"], lengths=[1, 1], runners=[runner("A", [10, 20])])
+        job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll,
+                       output_file=os.path.join(self.tmp, "x.mp4"), clips=[Clip(0, 2)],
+                       clock=ClockTrack(race_start=1.0, finish=None),
+                       placing=PlacingTrack(sp, [], 0, True, race_start=0.0))
+        with self.assertRaises(VideoMakerError):
+            render_short(job)
 
     def test_too_long(self):
         job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll,

@@ -1445,33 +1445,38 @@ const PreviewPage = {
 
 // --- 5. Skapa videon (Full HD, 4K eller Reels för mobilen, skiss A från UX-designern) ---
 
-// En liten mobil som visar hur den korta videon ser ut vid tiden t (headcam överst, kartan under).
+// En liten mobil som visar hur den korta videon ser ut vid tiden t: headcam i helbild och
+// kartan som ett genomskinligt lager uppe till höger (skiss D2, #56).
 function makePhone() {
   const hcImg = h("img", {alt: ""}), llImg = h("img", {alt: ""});
-  // Bakom kartan: en suddig, mörkare kopia som fyller rutan (som i videon).
-  const llBg = h("img", {alt: "", class: "pbg"});
-  llImg.addEventListener("load", () => { llBg.src = llImg.src; });
   const lbl = h("span", {class: "plbl"}), bar = h("i");
+  // Kartan: "multiply" gör det vita genomskinligt (som colorkey i videon), slöjan bakom är svagt vit.
+  const llBox = h("div", {class: "pll"}, h("i", {class: "pveil"}), llImg);
+  // Rutan får kartans egna proportioner, högst 700 x 874 av 1080 x 1920 (som map_size i videon).
+  llImg.addEventListener("load", () => {
+    const iw = llImg.naturalWidth || 16, ih = llImg.naturalHeight || 9, k = Math.min(700 / iw, 874 / ih);
+    llBox.style.width = `${100 * iw * k / 1080}%`;
+    llBox.style.height = `${100 * ih * k / 1920}%`;
+  });
   const el = h("div", {class: "phone"},
-    h("div", {class: "phc"}, hcImg, lbl), h("div", {class: "pll"}, llBg, llImg),
-    // Källan står i det mörka bandet, som i videon (den täcker aldrig kartan).
+    h("div", {class: "phc"}, hcImg), llBox, lbl,
     h("div", {class: "pbot"}, h("span", {class: "pcred"}, "Karta: Livelox"), h("div", {class: "pbar"}, bar)));
   const hcL = new FrameLoader(hcImg, "hc"), llL = new FrameLoader(llImg, "ll");
   return {el, draw(t) {
     if (!S || !S.hc || !el.isConnected) return;
     const d = window.devicePixelRatio || 1;
-    const r1 = hcImg.parentElement.getBoundingClientRect(), r2 = llImg.parentElement.getBoundingClientRect();
+    const r1 = el.getBoundingClientRect(), r2 = llBox.getBoundingClientRect();
     // Större bilder än rutan: webbläsaren skalar ner mjukt (en liten bild direkt från ffmpeg
-    // blir pixlig, särskilt kartan).
-    const big = (r) => [Math.min(1920, Math.max(320, r.width * d * 3)), Math.min(1080, Math.max(320, r.height * d * 3))];
-    hcL.request(t, ...big(r1));
-    const lt = llTime(t);
-    llImg.style.visibility = llBg.style.visibility = lt < 0 ? "hidden" : "";
-    // Hela kartan syns (som i videon), så den hämtas lika stor som rutan.
-    if (lt >= 0 && S.ll) llL.request(Math.min(lt, S.ll.duration - 0.1), ...big(r2));
+    // blir pixlig, särskilt kartan). Headcam hämtas liggande och beskärs till stående av CSS.
+    const big = (w, hh) => [Math.min(1920, Math.max(320, w * d * 3)), Math.min(1080, Math.max(320, hh * d * 3))];
+    hcL.request(t, ...big(r1.height * 16 / 9, r1.height));
+    const lt = S.ll ? llTime(t) : -1;
+    llBox.style.visibility = lt < 0 ? "hidden" : "";
+    if (lt >= 0 && S.ll) llL.request(Math.min(lt, S.ll.duration - 0.1), ...big(r2.width, r2.height));
     const cl = S.short.clips, i = clipAt(t);
-    lbl.textContent = i >= 0 ? cl[i].label : "Inte med";
-    lbl.className = "plbl" + (i >= 0 ? "" : " off");
+    // Videon har ingen skylt; i förhandsbilden syns bara "Inte med" när tiden är utanför bitarna.
+    lbl.textContent = i >= 0 ? "" : "Inte med";
+    lbl.className = "plbl" + (i >= 0 ? " hid" : " off");
     let before = 0;
     for (let j = 0; j < cl.length && (i < 0 || j < i); j++) if (cl[j].start + cl[j].length <= t) before += cl[j].length;
     if (i >= 0) before += t - cl[i].start;
@@ -1597,8 +1602,8 @@ const CreatePage = {
     if (S.placingOn) vals.push(["Under videon", "🏃 Placering"]);
     if (S.terrainOn) vals.push(["Under videon", "⛰️ Höjd och fart"]);
     if (S.clockOn) vals.push(["Under videon", "⏱ Klocka"]);
-    // Den korta videon har bara kartan och bitarnas skyltar, inget under eller ovanför.
-    this.sum.innerHTML = (reels ? vals.slice(0, 4) : vals).map(([l, v]) => `<div>${l}<b>${esc(v)}</b></div>`).join("");
+    // I den korta videon ligger det som är valt under videon ovanpå filmen nertill (#57).
+    this.sum.innerHTML = (reels ? vals.filter((v, i) => i < 4 || v[0] === "Under videon") : vals).map(([l, v]) => `<div>${l}<b>${esc(v)}</b></div>`).join("");
     const fast = S.fast4k && S.canFast;
     for (const c of this.choices) {
       c.el.className = "choice fmt" + (S.quality === c.q ? " on" : "");
