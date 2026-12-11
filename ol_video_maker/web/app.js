@@ -504,8 +504,6 @@ function fmtMin(sec) {
   const m = Math.max(1, Math.round(sec / 60));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} tim${m % 60 ? ` ${m % 60} min` : ""}`;
 }
-const SPEED_PART = {1: "ungefär lika lång som", 2: "ungefär hälften så lång som", 4: "ungefär en fjärdedel så lång som",
-                    8: "ungefär en åttondel så lång som", 16: "ungefär en sextondel så lång som"};
 
 // --- 1. Välj filmer ---
 const FilesPage = {
@@ -604,9 +602,12 @@ const FilesPage = {
     if (S.llSpeedChosen) {
       c.speedTxt.innerHTML = `✓ Du valde ${S.llSpeed}x` +
         (g && g !== S.llSpeed ? `<small>Programmet gissade ${g}x utifrån filmernas längd.</small>` : "");
-    } else if (g && S.hc) {
-      c.speedTxt.innerHTML = `✓ Programmet tror att du spelade in i ${g}x` +
-        `<small>Livelox-inspelningen (${fmtMin(S.ll.duration)}) är ${SPEED_PART[g]} headcam-filmen (${fmtMin(S.hc.duration)}).</small>`;
+    } else if (g && S.hc && S.llSpeedBasis) {
+      const b = S.llSpeedBasis;
+      c.speedTxt.innerHTML = `✓ Programmet tror att du spelade in i ${g}x` + (b.race
+        ? `<small>Utifrån loppets längd: ${fmtMin(b.hc)} i headcam-filmen och ${fmtMin(b.ll)} i Livelox.</small>`
+        : `<small>Utifrån filmernas längd (headcam ${fmtMin(b.hc)}, Livelox ${fmtMin(b.ll)}). ` +
+          `Gissningen blir säkrare när du har markerat starten och målgången.</small>`);
     } else {
       c.speedTxt.innerHTML = `<small>Välj headcam-filmen, så gissar programmet hastigheten.</small>`;
     }
@@ -1423,7 +1424,7 @@ const PreviewPage = {
     if (!S.hc || !S.ll || S.hcSync === null || S.llSync === null || !this.geom) return;
     const t = +this.range.value, [start] = this.span(), g = this.geom, d = window.devicePixelRatio || 1;
     this.time.textContent = `${fmt(t - start)} i videon`;
-    this.sync.textContent = `Starten i Livelox: ${fmt(S.llSync)}`;
+    this.sync.textContent = `Starten i Livelox: ${fmt(S.llSync)} · Hastighet ${S.llSpeed}x`;
     this.drawBand();
     this.hcL.request(t, g.hw * d, g.hb * d);
     const lt = llTime(t);

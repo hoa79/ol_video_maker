@@ -35,15 +35,23 @@ class Mapping(unittest.TestCase):
         self.assertEqual(livelox_slowdown(4.0, "30000/1001"),
                          "setpts=(PTS-STARTPTS)*4,framerate=fps=30000/1001,")
 
-    def test_guess(self):
-        self.assertEqual(guess_livelox_speed(68 * 60, 17 * 60), 4)
-        self.assertEqual(guess_livelox_speed(68 * 60, 70 * 60), 1)   # gammal 1x-inspelning
-        self.assertEqual(guess_livelox_speed(68 * 60, 30 * 60), 2)
-        self.assertEqual(guess_livelox_speed(68 * 60, 9 * 60), 8)
-        self.assertEqual(guess_livelox_speed(68 * 60, 3 * 60), 16)
-        # Inspelningen börjar och slutar inte exakt som headcam: 4x med några minuter extra
-        self.assertEqual(guess_livelox_speed(75 * 60, 15 * 60), 4)
+    def test_guess_whole_lengths(self):
+        # Headcam-filmen har bara loppet
+        for speed in (1, 2, 4, 8, 16):
+            self.assertEqual(guess_livelox_speed(60 * 60, 60 * 60 / speed), speed)
+        # Headcam-filmen har extra tid före starten och efter målgången (kodgranskningen)
+        self.assertEqual(guess_livelox_speed(60 * 60, 10 * 60), 4)   # 40 min lopp + 20, 4x
+        self.assertEqual(guess_livelox_speed(45 * 60, 7.5 * 60), 4)  # 30 min lopp + 15, 4x
+        self.assertEqual(guess_livelox_speed(60 * 60, 40 * 60), 1)   # 40 min lopp + 20, 1x
+        self.assertEqual(guess_livelox_speed(70 * 60, 15 * 60), 4)   # 60 min lopp + 10, 4x
+        self.assertEqual(guess_livelox_speed(50 * 60, 5 * 60), 8)    # 40 min lopp + 10, 8x
         self.assertIsNone(guess_livelox_speed(0, 10))
+
+    def test_guess_from_race(self):
+        # Med start och målgång markerade jämförs bara loppet, även med mycket extra tid.
+        self.assertEqual(guess_livelox_speed(90 * 60, 10 * 60, 40 * 60, 10 * 60), 4)
+        self.assertEqual(guess_livelox_speed(90 * 60, 5 * 60, 40 * 60, 5 * 60), 8)
+        self.assertEqual(guess_livelox_speed(90 * 60, 41 * 60, 40 * 60, 40.5 * 60), 1)
 
 
 @unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")

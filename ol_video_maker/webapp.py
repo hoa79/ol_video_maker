@@ -325,6 +325,7 @@ class State:
                 "loading": dict(self.loading), "errors": dict(self.errors),
                 "hcSync": self.hc_sync, "llSync": self.ll_sync, "endTime": self.end_time,
                 "llSpeed": self.ll_speed(), "llSpeedGuess": self.ll_speed_guess(),
+                "llSpeedBasis": self.ll_speed_basis(),
                 "llSpeedChosen": self.ll_speed_chosen is not None, "llSpeeds": list(LIVELOX_SPEEDS),
                 "flip": self.hc_flip, "liveloxWidth": self.livelox_width,
                 "lwMin": LW_MIN, "lwMax": LW_MAX, "outW": OUT_W,
@@ -441,10 +442,27 @@ class State:
         return ClockTrack(race_start=self.hc_sync, finish=self.end_time,
                           official=self.official_time())
 
+    def _race_lengths(self) -> Tuple[Optional[float], Optional[float]]:
+        """Loppets längd i headcam-filmen och i Livelox-inspelningen, när start och målgång
+        är markerade (annars None)."""
+        if (self.ll_tl is None or None in (self.hc_sync, self.ll_sync, self.end_time)
+                or self.end_time <= self.hc_sync or self.ll_tl.duration <= self.ll_sync):
+            return None, None
+        return self.end_time - self.hc_sync, self.ll_tl.duration - self.ll_sync
+
     def ll_speed_guess(self) -> Optional[int]:
         if self.hc_tl is None or self.ll_tl is None:
             return None
-        return guess_livelox_speed(self.hc_tl.duration, self.ll_tl.duration)
+        return guess_livelox_speed(self.hc_tl.duration, self.ll_tl.duration, *self._race_lengths())
+
+    def ll_speed_basis(self) -> Optional[Dict[str, Any]]:
+        """Vad gissningen bygger på, för förklaringen i steg 1."""
+        if self.hc_tl is None or self.ll_tl is None:
+            return None
+        hc_race, ll_race = self._race_lengths()
+        if hc_race:
+            return {"race": True, "hc": hc_race, "ll": ll_race}
+        return {"race": False, "hc": self.hc_tl.duration, "ll": self.ll_tl.duration}
 
     def ll_speed(self) -> int:
         """Farten som används: den valda, annars gissningen, annars 1x."""

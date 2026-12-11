@@ -534,13 +534,27 @@ def livelox_slowdown(speed: float, fps: str) -> str:
     return f"setpts=(PTS-STARTPTS)*{speed:g},framerate=fps={fps},"
 
 
-def guess_livelox_speed(headcam_duration: float, livelox_duration: float) -> Optional[int]:
-    """Gissa farten i Livelox ur filmernas längd: en inspelning i 4x är ungefär en fjärdedel
-    så lång som headcam-filmen. Inspelningarna börjar och slutar inte exakt samtidigt, så
-    kvoten avrundas till närmaste knapp (i logaritmisk skala). None om något saknas."""
-    if headcam_duration <= 0 or livelox_duration <= 0:
+# Headcam-filmen har nästan alltid tid före starten och efter målgången som Livelox-
+# inspelningen saknar. När bara hela längderna är kända delas kvoten med det här talet.
+HEADCAM_EXTRA = 1.3
+
+
+def guess_livelox_speed(headcam_duration: float, livelox_duration: float,
+                        race_in_headcam: Optional[float] = None,
+                        race_in_livelox: Optional[float] = None) -> Optional[int]:
+    """Gissa farten i Livelox: en inspelning i 4x är ungefär en fjärdedel så lång som loppet.
+
+    När starten och målgången är markerade jämförs loppets längd i headcam-filmen
+    (målgång - start) med resten av Livelox-inspelningen efter starten (man stoppar
+    inspelningen vid målgången). Annars jämförs hela längderna, och då räknas med att
+    headcam-filmen är ungefär 1,3 gånger så lång som loppet. Kvoten avrundas till närmaste
+    knapp (i logaritmisk skala). None om något saknas."""
+    if race_in_headcam and race_in_livelox and race_in_headcam > 0 and race_in_livelox > 0:
+        ratio = race_in_headcam / race_in_livelox
+    elif headcam_duration > 0 and livelox_duration > 0:
+        ratio = headcam_duration / livelox_duration / HEADCAM_EXTRA
+    else:
         return None
-    ratio = headcam_duration / livelox_duration
     return min(LIVELOX_SPEEDS, key=lambda s: abs(math.log(max(ratio, 0.01) / s)))
 
 
