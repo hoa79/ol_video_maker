@@ -23,6 +23,9 @@ from typing import List, Optional, Sequence
 BEFORE = 5.0        # kapitlet börjar så många sekunder före kontrollen
 MIN_LENGTH = 10     # YouTube: varje kapitel minst 10 s
 MIN_COUNT = 3       # YouTube: minst tre kapitel
+# Marginal för det sista kapitlet: den färdiga filen kan bli några bildrutor kortare än
+# beräknat, och blir ett kapitel under 10 s struntar YouTube i alla kapitel.
+LAST_MARGIN = 1
 
 
 @dataclass
@@ -89,13 +92,17 @@ def make(punches: Sequence[Optional[float]], race_start: float, race_end: Option
         at = race_start + t * scale - before - video_start
         sec = int(math.floor(at))
         label = "Mål" if k == n - 1 else str(k + 1)
+        if k == n - 1:
+            # Videon slutar bara 5 s efter målgången: börja mål-kapitlet lite tidigare så
+            # att det räcker till minst 10 s med marginal.
+            sec = min(sec, end - MIN_LENGTH - LAST_MARGIN)
         last = chapters[-1]
         if sec <= last.start or sec - last.start < MIN_LENGTH or sec >= end:
             last.labels.append(label)        # för nära förra kapitlet: slå ihop
         else:
             chapters.append(Chapter(sec, [label]))
     # Det sista kapitlet räcker till videons slut; är det för kort slås det ihop bakåt.
-    while len(chapters) > 1 and end - chapters[-1].start < MIN_LENGTH:
+    while len(chapters) > 1 and end - chapters[-1].start < MIN_LENGTH + LAST_MARGIN:
         tail = chapters.pop()
         chapters[-1].labels.extend(tail.labels)
     return chapters if len(chapters) >= MIN_COUNT else []
