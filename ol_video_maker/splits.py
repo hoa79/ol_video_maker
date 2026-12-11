@@ -22,7 +22,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 _TIME = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
 _PLACE = re.compile(r"^\((\d+)\)$")
-_LENGTH = re.compile(r"^(\d+)\s*m$")
+# Sträcklängd: "500 m", "1 020 m" / "1.020 m" (tusentalsavgränsare), "1,02 km" eller "1.2 km".
+_LENGTH = re.compile(r"^(\d[\d\s.,']*?)\s*(km|m)$", re.IGNORECASE)
 STATUSES = {"mp", "dns", "dnf", "dsq", "dq", "ot", "ej start", "utg", "felst", "disk", "bröt",
             "ejs", "ej st"}
 NOT_STARTED = {"dns", "ej start", "ejs", "ej st"}
@@ -37,6 +38,30 @@ def parse_seconds(text: str) -> Optional[int]:
         return None
     h, mi, se = m.groups()
     return int(h or 0) * 3600 + int(mi) * 60 + int(se)
+
+
+def parse_length(text: str) -> Optional[float]:
+    """Sträckans längd i meter, eller None om cellen inte är en längd."""
+    m = _LENGTH.match((text or "").strip())
+    if not m:
+        return None
+    num, unit = m.group(1), m.group(2).lower()
+    if unit == "m":
+        digits = re.sub(r"\D", "", num)       # mellanslag, punkt och komma är tusental
+        return float(digits) if digits else None
+    num = re.sub(r"[\s']", "", num).replace(",", ".")
+    try:
+        return float(num) * 1000
+    except ValueError:
+        return None
+
+
+def _length_row(cells: Sequence[str]) -> List[Optional[float]]:
+    """Längderna i rubrikens andra rad, en per kolumnpar. None där längden saknas."""
+    out = [parse_length(x) for x in cells[4::2]]
+    while out and out[-1] is None:
+        out.pop()
+    return out
 
 
 def _place(text: str) -> Optional[int]:
@@ -87,13 +112,13 @@ def parse(text: str) -> Splits:
     rows = [r.split("\t") for r in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     rows = [r + [""] * (4 - len(r)) for r in rows if any(x.strip() for x in r)]
     controls: List[str] = []
-    lengths: List[int] = []
-    for r in rows[:4]:   # rubrikrader: kontrollnummer och sträcklängder
+    lengths: List[Optional[float]] = []
+    for r in rows[:8]:   # rubrikrader: kontrollnummer och sträcklängder
         key = r[1].strip().lower()
         if key in ("name", "namn"):
             controls = [x.strip() for x in r[4::2] if x.strip()]
-        if key in ("club", "klubb"):
-            lengths = [int(m.group(1)) for x in r[4::2] if (m := _LENGTH.match(x.strip()))]
+        if not lengths and (key in ("club", "klubb") or any(parse_length(x) for x in r[4::2])):
+            lengths = _length_row(r)
     runners: List[Runner] = []
     i = 0
     while i < len(rows):
@@ -139,10 +164,18 @@ def parse(text: str) -> Splits:
     if controls and len(controls) == n:
         controls = controls[:-1]
     controls = (controls + [str(k + 1) for k in range(len(controls), n - 1)])[:max(0, n - 1)]
-    if len(lengths) != n:
-        lengths = [1] * n          # okända längder: alla sträckor lika långa
-    return Splits(controls=controls + ["Mål"], lengths=[float(v) for v in lengths],
+    return Splits(controls=controls + ["Mål"], lengths=_fill_lengths(lengths, n),
                   runners=runners)
+
+
+def _fill_lengths(lengths: Sequence[Optional[float]], n: int) -> List[float]:
+    """n sträcklängder i meter. Saknas några får de medellängden av de kända, så att de andra
+    sträckorna ändå blir rätt långa. Är ingen längd känd blir alla sträckor lika långa."""
+    got = [v for v in list(lengths)[:n] if v]
+    if not got:
+        return [1.0] * n
+    mean = sum(got) / len(got)
+    return [float(v) if v else mean for v in (list(lengths) + [None] * n)[:n]]
 
 
 # ---------------------------------------------------------------------------
