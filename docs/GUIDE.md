@@ -71,8 +71,10 @@ Steg 1–3 gör du i Livelox, steg 4–9 i Windows.
 
     ![Listan Participants i Livelox](livelox_deltagare.png)
 
-2. **Välj uppspelningshastighet 1x.** Dra reglaget längst ner tills det står 1x.
-   Annars går kartan inte i takt med headcam-filmen.
+2. **Välj uppspelningshastighet 4x.** Dra reglaget längst ner åt höger tills det står 4x.
+   Då tar inspelningen bara en fjärdedel av tiden. Programmet saktar sedan ner kartan så att
+   den går i takt med headcam-filmen. (Spelar du in i 1x blir kartan mjukast, men det tar lika
+   lång tid som loppet. 8x går ännu fortare, men kartan rör sig lite ryckigare.)
 
     ![Reglaget för hastighet](livelox_hastighet.png)
 
@@ -96,7 +98,8 @@ Steg 1–3 gör du i Livelox, steg 4–9 i Windows.
 6. **Starta videoinspelningen.** Klicka på **Starta** i Klippverktyget.
 7. **Starta uppspelningen i Livelox.** Klicka på play-knappen.
 
-8. **Vänta tills hela banan är klar.** Det tar lika lång tid som ditt lopp. Ut och träna så länge!
+8. **Vänta tills hela banan är klar.** I 4x tar det en fjärdedel av tiden för ditt lopp, till
+   exempel 15 minuter för ett lopp på en timme. Koka kaffe så länge!
 9. **Stoppa inspelningen** när du har gått i mål på kartan. Windows sparar filmen i mappen
    **Skärminspelningar** under **Videoklipp**. Välj sedan den filen i steg 1 i programmet.
 
@@ -132,7 +135,10 @@ Du kan alltid klicka på **Tillbaka** och ändra.
       filer, håll ner **Ctrl** och klicka på alla.
    2. Klicka på **Välj Livelox-inspelning…** och välj filen du spelade in (Del B).
       Har du inte spelat in än? Klicka på länken **Hur spelar jag in Livelox?** i programmet.
-   3. **Under videon (frivilligt):** Fältet under headcam-bilden räcker till en sak. Välj
+   3. **Hastighet i Livelox:** Under Livelox-filmen gissar programmet vilken hastighet
+      (1x, 2x, 4x, 8x eller 16x) du spelade in i, utifrån hur lång inspelningen är jämfört
+      med headcam-filmen. Stämmer det inte? Klicka på rätt hastighet.
+   4. **Under videon (frivilligt):** Fältet under headcam-bilden räcker till en sak. Välj
       **Ingenting**, **Puls**, **Höjd och fart**, **Placering** eller **Klocka**.
       Från början är **Ingenting** valt.
       - **Puls:** Klicka på **Välj fil från klockan…** och välj filen (se **Hämta
@@ -146,7 +152,7 @@ Du kan alltid klicka på **Tillbaka** och ändra.
         **Visa placeringen under loppet** nedan).
       - **Klocka:** En klocka visar tiden sedan start. Den räknar från starten du markerar
         i steg 2 och blir grön och stannar vid målgången i steg 3. Ingen fil behövs.
-   4. Klicka på **Nästa**.
+   5. Klicka på **Nästa**.
 4. **Steg 2, Synka starten:** Nu ser du båda filmerna bredvid varandra.
    1. Är headcam-bilden upp och ner? Kryssa i **Vänd bilden**. Bilden vänds
       då också i den färdiga videon.
@@ -181,8 +187,8 @@ Du kan alltid klicka på **Tillbaka** och ändra.
    3. Ligger kartan **efter** filmen? Klicka på knapparna vid **Kartan ligger efter**.
       Ligger den **före**? Använd knapparna vid **före**.
    4. Välj **Slutet**, klicka på **Gör provvideo** och kontrollera att det stämmer även i slutet.
-      Stämmer det i början men inte i slutet, spelades Livelox troligen inte upp i 1x hastighet.
-      Spela då in Livelox igen.
+      Stämmer det i början men inte i slutet, är troligen fel hastighet vald i steg 1. Gå
+      tillbaka till steg 1 och klicka på den hastighet du valde i Livelox.
    5. Vill du ha större headcam-bild? Dra reglaget **Kartans bredd** åt vänster. Kartan blir
       smalare och headcam-bilden större. Kartan täcker aldrig headcam-bilden.
    6. Klicka på **Nästa**.

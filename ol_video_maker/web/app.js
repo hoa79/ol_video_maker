@@ -279,8 +279,8 @@ const LIVELOX_GUIDE = [
   {group: "I Livelox", text: "<b>Välj löparen</b> som ska visas. Kryssa i dig själv i listan <b>Participants</b>.",
    more: "Vill du visa flera? Kryssa i dem också.",
    pic: `<img src="/static/livelox/deltagare.png" width="99" height="160" alt="Listan Participants i Livelox">`},
-  {text: "<b>Välj uppspelningshastighet 1x.</b> Dra reglaget längst ner tills det står 1x.",
-   more: "Annars går kartan inte i takt med headcam-filmen.",
+  {text: "<b>Välj uppspelningshastighet 4x.</b> Dra reglaget längst ner åt höger tills det står 4x.",
+   more: "Då tar inspelningen en fjärdedel av tiden. Programmet saktar sedan ner kartan så att den går i takt med headcam-filmen.",
    pic: `<img src="/static/livelox/hastighet.png" width="118" alt="Reglaget för hastighet">`},
   {text: "<b>Välj Follow selected participant.</b> Klicka på knappen uppe till vänster på kartan och välj det nedersta alternativet.",
    more: "Då följer kartan med dig hela loppet.",
@@ -295,8 +295,8 @@ const LIVELOX_GUIDE = [
    pic: `<img src="/static/livelox/rektangel.svg" width="300" alt="En smal, hög rektangel över kartan">`},
   {text: "<b>Starta videoinspelningen.</b> Klicka på <b>Starta</b> i Klippverktyget."},
   {text: "<b>Starta uppspelningen i Livelox.</b> Klicka på play-knappen."},
-  {group: "Medan den spelar in", text: "<b>Vänta tills hela banan är klar.</b> Det tar lika lång tid som ditt lopp.",
-   more: "Ut och träna så länge! 🏃"},
+  {group: "Medan den spelar in", text: "<b>Vänta tills hela banan är klar.</b> I 4x tar det en fjärdedel av tiden för ditt lopp.",
+   more: "Till exempel 15 minuter för ett lopp på en timme. Koka kaffe så länge! ☕"},
   {text: "<b>Stoppa inspelningen</b> när du har gått i mål på kartan. Windows sparar filmen i mappen " +
          "<b>Skärminspelningar</b> under <b>Videoklipp</b>.",
    more: "Välj sedan den filen i steg 1 här i programmet."},
@@ -497,6 +497,16 @@ const RING = '<span class="ring2"></span>';
 const HEART_SVG = (size, color = "#e8344e") =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path fill="${color}" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.2 0 3.6 1.2 5.4 3.2 1.8-2 3.2-3.2 5.4-3.2 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>`;
 
+// Tid i Livelox-inspelningen för en tid i headcam-filmen. Är kartan inspelad i t.ex. 4x går
+// inspelningen fyra gånger fortare: 4 s i headcam-filmen är 1 s i inspelningen.
+function llTime(t) { return S.llSync + (t - S.hcSync) / (S.llSpeed || 1); }
+function fmtMin(sec) {
+  const m = Math.max(1, Math.round(sec / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} tim${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+const SPEED_PART = {1: "ungefär lika lång som", 2: "ungefär hälften så lång som", 4: "ungefär en fjärdedel så lång som",
+                    8: "ungefär en åttondel så lång som", 16: "ungefär en sextondel så lång som"};
+
 // --- 1. Välj filmer ---
 const FilesPage = {
   number: 1, title: "Välj dina filmer", nextStep: 5, tip: "Klart! Tryck på Nästa.",
@@ -526,9 +536,19 @@ const FilesPage = {
       c.link = link ? h("a", {class: "link", onclick: liveloxHelp}, "Hur spelar jag in Livelox?") : null;
       c.loader = new FrameLoader(c.img, src);
       c.src = src;
+      // Livelox: hastigheten när kartan spelades in (skiss B: programmet gissar, du kan rätta).
+      if (which === "livelox") {
+        c.speedTxt = h("div", {class: "gissa"});
+        c.speedBtns = {};
+        c.speed = h("div", {class: "fart", hidden: true},
+          h("h3", {}, "⏩ Hastighet i Livelox när du spelade in"), c.speedTxt,
+          h("div", {class: "seg", role: "group", "aria-label": "Hastighet i Livelox"},
+            ...[1, 2, 4, 8, 16].map((x) => c.speedBtns[x] = h("button", {onclick: () => api("set_ll_speed", {speed: x})}, `${x}x`))),
+          h("p", {}, "Stämmer det inte? Klicka på rätt hastighet. Programmet saktar ner kartan så att den går i takt med headcam-filmen."));
+      }
       c.el = h("div", {class: "card pick"},
         h("h2", {}, c.num = num(step), `${icon} ${title}`),
-        c.empty, c.thumb, c.status, h("div", {}, c.btn), c.hint, c.link);
+        c.empty, c.thumb, c.status, c.speed, h("div", {}, c.btn), c.hint, c.link);
       this.cards[which] = c;
       row.append(c.el);
     }
@@ -571,6 +591,24 @@ const FilesPage = {
     root.append(row, under);
     this.shown = {};
   },
+  updateSpeed(c, show) {
+    c.speed.hidden = !show;
+    if (!show) return;
+    for (const [x, b] of Object.entries(c.speedBtns)) {
+      b.classList.toggle("on", +x === S.llSpeed);
+      b.setAttribute("aria-pressed", +x === S.llSpeed ? "true" : "false");
+    }
+    const g = S.llSpeedGuess;
+    if (S.llSpeedChosen) {
+      c.speedTxt.innerHTML = `✓ Du valde ${S.llSpeed}x` +
+        (g && g !== S.llSpeed ? `<small>Programmet gissade ${g}x utifrån filmernas längd.</small>` : "");
+    } else if (g && S.hc) {
+      c.speedTxt.innerHTML = `✓ Programmet tror att du spelade in i ${g}x` +
+        `<small>Livelox-inspelningen (${fmtMin(S.ll.duration)}) är ${SPEED_PART[g]} headcam-filmen (${fmtMin(S.hc.duration)}).</small>`;
+    } else {
+      c.speedTxt.innerHTML = `<small>Välj headcam-filmen, så gissar programmet hastigheten.</small>`;
+    }
+  },
   update() {
     const next = !S.hc ? "headcam" : (!S.ll ? "livelox" : null);
     for (const [which, c] of Object.entries(this.cards)) {
@@ -598,6 +636,7 @@ const FilesPage = {
       else { c.btn.className = which === next ? "big" : "big second"; c.btn.textContent = c.btnText; }
       if (c.link) c.link.hidden = !info;
       c.hint.hidden = !!info;
+      if (c.speed) this.updateSpeed(c, info && !loading && !err);
       // Förhandsbild en bit in i filmen (början är ofta svart).
       const key = info ? info.names + "|" + S.flip : null;
       if (info && this.shown[which] !== key) {
@@ -1385,7 +1424,7 @@ const PreviewPage = {
     this.sync.textContent = `Starten i Livelox: ${fmt(S.llSync)}`;
     this.drawBand();
     this.hcL.request(t, g.hw * d, g.hb * d);
-    const lt = t - S.hcSync + S.llSync;
+    const lt = llTime(t);
     if (lt < 0) {
       this.llImg.hidden = true;
       this.llMsg.textContent = "(Livelox-inspelningen har inte börjat)";
@@ -1417,7 +1456,7 @@ function makePhone() {
     // blir pixlig, särskilt kartan).
     const big = (r) => [Math.min(1920, Math.max(320, r.width * d * 3)), Math.min(1080, Math.max(320, r.height * d * 3))];
     hcL.request(t, ...big(r1));
-    const lt = t - S.hcSync + S.llSync;
+    const lt = llTime(t);
     llImg.style.visibility = llBg.style.visibility = lt < 0 ? "hidden" : "";
     // Hela kartan syns (som i videon), så den hämtas lika stor som rutan.
     if (lt >= 0 && S.ll) llL.request(Math.min(lt, S.ll.duration - 0.1), ...big(r2));
@@ -1506,6 +1545,7 @@ const CreatePage = {
   update() {
     const reels = S.quality === 3, sh = S.short;
     const vals = [["Start i headcam", fmt(S.hcSync)], ["Start i Livelox", fmt(S.llSync)],
+      ["Hastighet i Livelox", `${S.llSpeed}x`],
       ["Målgång", S.endTime === null ? "Hela filmen" : fmt(S.endTime)],
       ["Längd", reels ? `${Math.round(sh.total)} s` : "ca " + fmtLong(S.videoLength)]];
     if (S.flip) vals.push(["Headcam", "Vänd 180°"]);
