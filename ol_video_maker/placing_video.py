@@ -38,6 +38,7 @@ YELLOW = (255, 212, 0)
 GREEN = (34, 197, 94)
 ORANGE = (255, 106, 61)
 MAGENTA = (214, 60, 160)
+MAGENTA_LIGHT = (245, 170, 222)   # kontrollnumren: syns även mot film (Reels, UX-granskning)
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 LINE_Y = 1052
@@ -342,7 +343,7 @@ class Scene:
         tick_polys = [_seg(x, y - 7, x, y + 7, 3) for x, _ in self.ticks]
         items.append(Item("kontroller", 1, Shape(polys=tick_polys, fill=MAGENTA)))
         for j, (x, name) in enumerate(self.ticks):
-            items.append(Item(f"knr{j}", 1, Text(x, y + 19, [(name, MAGENTA, False)], 13,
+            items.append(Item(f"knr{j}", 1, Text(x, y + 19, [(name, MAGENTA_LIGHT, False)], 13,
                                                  align="c", outline=0)))
         tri = [(x0 - 12, y), (x0, y - 10), (x0 + 12, y)]
         p, c = _strokes([tri + [tri[0]]], 3, 0, 0, 1)
