@@ -3,7 +3,6 @@
 Det här är den första färdiga versionen av OL Video Maker. Tidigare versioner var
 betaversioner (provversioner).
 
-
 1. **Spela in Livelox snabbare:** du kan spela in Livelox i 4x fart, så går inspelningen
    fyra gånger fortare. I steg 1 väljer du vilken hastighet du spelade in i (programmet
    gissar själv) och programmet saktar ner kartan till rätt tid i videon.
@@ -14,8 +13,8 @@ betaversioner (provversioner).
 3. **Ny Reels-video:** i den korta videon fyller headcam-filmen hela bilden. Livelox-kartan
    ligger genomskinlig uppe till höger, och det du valt under videon (till exempel puls
    eller klocka) ligger nertill ovanpå filmen.
-4. **Sträckornas längd:** placeringslinjen visar längden i meter även för sträckor över
-   1 km.
+4. **Rätt avstånd på placeringslinjen:** kontrollerna hamnar på rätt ställe på linjen även
+   när en sträcka är längre än 1 km eller när en längd saknas i sträcktiderna.
 5. **Småfel rättade** i pulszonen, Reels-videon och steg 5. **Skapa videon** är grå tills
    du valt var videon ska sparas, och en rad säger var du väljer det.
 

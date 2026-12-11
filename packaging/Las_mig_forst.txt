@@ -1,4 +1,4 @@
-OL Video Maker {version} (beta)
+OL Video Maker {version}
 ================================
 
 Gör en YouTube-video av din headcam-film och din Livelox-inspelning.
