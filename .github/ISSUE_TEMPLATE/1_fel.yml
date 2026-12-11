@@ -33,7 +33,7 @@ body:
     id: version
     attributes:
       label: 4. Vilken version har du?
-      description: Står i namnet på zip-filen, till exempel v0.3.0-beta.
+      description: Står i namnet på zip-filen, till exempel v1.0.0.
   - type: dropdown
     id: windows
     attributes:
