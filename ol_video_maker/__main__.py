@@ -23,6 +23,8 @@ def cli(argv):
     p.add_argument("--end", default=None, help="Sluttid i headcam (mm:ss)")
     p.add_argument("--livelox-width", type=int, default=DEFAULT_LIVELOX_WIDTH)
     p.add_argument("--encoder", default=None, help="t.ex. libx264, libopenh264, h264_mf")
+    p.add_argument("--livelox-speed", type=float, default=1.0,
+                   help="Hastigheten i Livelox när kartan spelades in, t.ex. 4 för 4x")
     p.add_argument("--flip", action="store_true", help="Vänd headcam-bilden 180°")
     p.add_argument("--4k", dest="uhd", action="store_true", help="Skapa i 4K (3840x2160)")
     a = p.parse_args(argv)
@@ -33,6 +35,7 @@ def cli(argv):
                   + ", ".join(os.path.basename(f) for f in headcam), file=sys.stderr)
         job = Job(headcam_files=headcam, livelox_file=a.livelox, output_file=a.out,
                   headcam_sync=parse_time(a.headcam_sync), livelox_sync=parse_time(a.livelox_sync),
+                  livelox_speed=a.livelox_speed,
                   lead_in=a.lead_in, end_time=parse_time(a.end) if a.end else None,
                   livelox_width=a.livelox_width, encoder=a.encoder,
                   headcam_flip=a.flip, scale=2 if a.uhd else 1)

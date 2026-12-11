@@ -41,8 +41,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, speedcache, vila, villkor
-from .core import (DEFAULT_CREDIT, DEFAULT_LIVELOX_WIDTH, OUT_W, PLACING_CREDIT, Job,
-                   MediaInfo, VideoMakerError, check_tools,
+from .core import (DEFAULT_CREDIT, DEFAULT_LIVELOX_WIDTH, LIVELOX_SPEEDS, OUT_W, PLACING_CREDIT,
+                   Job, guess_livelox_speed, MediaInfo, VideoMakerError, check_tools,
                    ensure_mp4, find_tool, format_time, half_fps, is_packaged, probe, render,
                    sort_headcam_files)
 from .filedialogs import ask_open, ask_save
@@ -250,6 +250,9 @@ class State:
         self.hc_sync: Optional[float] = None
         self.ll_sync: Optional[float] = None
         self.end_time: Optional[float] = None
+        # Farten i Livelox vid inspelningen. Tills användaren väljer själv gissar programmet
+        # ur filmernas längd (en inspelning i 4x är ungefär en fjärdedel så lång).
+        self.ll_speed_chosen: Optional[int] = None
         self.hr: Optional[HeartRate] = None
         self.hr_id = 0
         self.fit_start: Optional[float] = None
@@ -321,6 +324,9 @@ class State:
                 "hc": tl_info(self.hc_tl), "ll": tl_info(self.ll_tl),
                 "loading": dict(self.loading), "errors": dict(self.errors),
                 "hcSync": self.hc_sync, "llSync": self.ll_sync, "endTime": self.end_time,
+                "llSpeed": self.ll_speed(), "llSpeedGuess": self.ll_speed_guess(),
+                "llSpeedBasis": self.ll_speed_basis(),
+                "llSpeedChosen": self.ll_speed_chosen is not None, "llSpeeds": list(LIVELOX_SPEEDS),
                 "flip": self.hc_flip, "liveloxWidth": self.livelox_width,
                 "lwMin": LW_MIN, "lwMax": LW_MAX, "outW": OUT_W,
                 "hr": hr_info, "fitStart": self.fit_start,
@@ -436,11 +442,39 @@ class State:
         return ClockTrack(race_start=self.hc_sync, finish=self.end_time,
                           official=self.official_time())
 
+    def _race_lengths(self) -> Tuple[Optional[float], Optional[float]]:
+        """Loppets längd i headcam-filmen och i Livelox-inspelningen, när start och målgång
+        är markerade (annars None)."""
+        if (self.ll_tl is None or None in (self.hc_sync, self.ll_sync, self.end_time)
+                or self.end_time <= self.hc_sync or self.ll_tl.duration <= self.ll_sync):
+            return None, None
+        return self.end_time - self.hc_sync, self.ll_tl.duration - self.ll_sync
+
+    def ll_speed_guess(self) -> Optional[int]:
+        if self.hc_tl is None or self.ll_tl is None:
+            return None
+        return guess_livelox_speed(self.hc_tl.duration, self.ll_tl.duration, *self._race_lengths())
+
+    def ll_speed_basis(self) -> Optional[Dict[str, Any]]:
+        """Vad gissningen bygger på, för förklaringen i steg 1."""
+        if self.hc_tl is None or self.ll_tl is None:
+            return None
+        hc_race, ll_race = self._race_lengths()
+        if hc_race:
+            return {"race": True, "hc": hc_race, "ll": ll_race}
+        return {"race": False, "hc": self.hc_tl.duration, "ll": self.ll_tl.duration}
+
+    def ll_speed(self) -> int:
+        """Farten som används: den valda, annars gissningen, annars 1x."""
+        if self.ll_speed_chosen is not None:
+            return self.ll_speed_chosen
+        return self.ll_speed_guess() or 1
+
     def make_job(self, output: str) -> Job:
         return Job(headcam_files=[c.path for c in self.hc_tl.clips],
                    livelox_file=self.ll_tl.clips[0].path, output_file=output,
                    headcam_sync=self.hc_sync or 0.0, livelox_sync=self.ll_sync or 0.0,
-                   lead_in=LEAD_IN,
+                   livelox_speed=self.ll_speed(), lead_in=LEAD_IN,
                    end_time=None if self.end_time is None else self.video_end(),
                    livelox_width=self.livelox_width,
                    headcam_flip=self.hc_flip, pulse=self.pulse_track(),
@@ -526,6 +560,7 @@ class State:
                     else:
                         self.ll_info, self.ll_tl = infos[0], tl
                         self.ll_sync = None
+                        self.ll_speed_chosen = None  # ny inspelning: gissa farten igen
         threading.Thread(target=work, daemon=True).start()
         return {}
 
@@ -693,6 +728,14 @@ class State:
         self.hc_flip = bool(body["on"])
         return {}
 
+    def set_ll_speed(self, body) -> Dict[str, Any]:
+        speed = int(body["speed"])
+        if speed not in LIVELOX_SPEEDS:
+            raise ValueError("okänd hastighet")
+        with self.lock:
+            self.ll_speed_chosen = speed
+        return {}
+
     def set_width(self, body) -> Dict[str, Any]:
         lw = int(round(float(body["width"]) / 20.0) * 20)
         self.livelox_width = max(LW_MIN, min(LW_MAX, lw))
@@ -701,7 +744,9 @@ class State:
     def nudge(self, body) -> Dict[str, Any]:
         with self.lock:
             if self.ll_tl is not None and self.ll_sync is not None:
-                self.ll_sync = max(0.0, min(self.ll_tl.duration, self.ll_sync + float(body["dt"])))
+                # dt är verklig tid; i en inspelning i 4x är 1 s verklig tid 0,25 s.
+                dt = float(body["dt"]) / self.ll_speed()
+                self.ll_sync = max(0.0, min(self.ll_tl.duration, self.ll_sync + dt))
         return {}
 
     def set_quality(self, body) -> Dict[str, Any]:
@@ -910,6 +955,7 @@ class State:
                            livelox_file=self.ll_tl.clips[0].path, output_file=out,
                            clips=[Clip(c.start, c.length, c.name) for c in self.clips],
                            headcam_sync=self.hc_sync or 0.0, livelox_sync=self.ll_sync or 0.0,
+                           livelox_speed=self.ll_speed(),
                            headcam_flip=self.hc_flip, credit_text=credit,
                            race_end=self.end_time,
                            finish=self.official_time() if self.splits is not None else None)
@@ -1250,7 +1296,7 @@ def fmt_estimate(seconds: Optional[float]) -> str:
 
 
 ACTIONS = ("pick_headcam", "pick_livelox", "load", "pick_fit", "load_fit", "remove_fit", "mark",
-           "set_flip", "set_width", "nudge", "set_quality", "set_fast", "set_output", "pick_output",
+           "set_flip", "set_ll_speed", "set_width", "nudge", "set_quality", "set_fast", "set_output", "pick_output",
            "open_help", "open_output", "preview", "make", "cancel_render", "bench",
            "accept_terms", "decline_terms", "set_under", "set_splits", "set_me", "forget_me",
            "set_shown", "preset_shown", "set_consent", "short_show", "short_reset", "short_add",

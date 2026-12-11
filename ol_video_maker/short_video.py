@@ -30,7 +30,8 @@ from typing import TYPE_CHECKING, Callable, List, Optional, Sequence, Tuple
 from .core import (DEFAULT_CREDIT, MediaInfo, Plan, ProgressCallback, VideoMakerError,
                    _escape_filter_value, _remove, _run_plan, _write_log, choose_encoder,
                    choose_hwaccel, encoder_args, ensure_mp4, explain_ffmpeg_error, find_font,
-                   find_tool, has_filter, is_hardware_encoder, probe, same_file)
+                   find_tool, has_filter, is_hardware_encoder, livelox_seek, livelox_slowdown,
+                   probe, same_file)
 
 if TYPE_CHECKING:  # pragma: no cover
     from .splits import Splits
@@ -70,6 +71,7 @@ class ShortJob:
     clips: List[Clip]
     headcam_sync: float = 0.0
     livelox_sync: float = 0.0
+    livelox_speed: float = 1.0        # farten i Livelox vid inspelningen, se Job
     headcam_flip: bool = False
     credit_text: Optional[str] = DEFAULT_CREDIT
     encoder: Optional[str] = None
@@ -259,11 +261,8 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
             cmd += ["-hwaccel", hwaccel]
         cmd += ["-ss", f"{local:.3f}", "-t", f"{dur:.3f}", "-i", info.path]
     n = len(pieces)
-    ll_t = clip.start - job.headcam_sync + job.livelox_sync
-    ll_delay = 0.0
-    if ll_t < 0:
-        ll_delay, ll_t = -ll_t, 0.0
-    ll_t = min(ll_t, max(0.0, ll_info.duration - 1.0))
+    ll_t, ll_delay = livelox_seek(clip.start, job.headcam_sync, job.livelox_sync,
+                                  job.livelox_speed, ll_info.duration)
     cmd += ["-ss", f"{ll_t:.3f}", "-i", ll_info.path]
     ll_idx = n
     has_audio = all(p[0].has_audio for p in pieces)
@@ -301,7 +300,7 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
     # förstorad så att den täcker hela rutan.
     # Den suddiga kopian görs i en fjärdedel av storleken; det går fortare och blir mjukare.
     bw, bh = W // 8 * 2, MAP_H // 8 * 2
-    ll = (f"[{ll_idx}:v]fps={FPS},setsar=1,format=yuv420p,split=2[llb][llf];"
+    ll = (f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, str(FPS))}fps={FPS},setsar=1,format=yuv420p,split=2[llb][llf];"
           f"[llb]scale={bw}:{bh}:force_original_aspect_ratio=increase,"
           f"crop={bw}:{bh},boxblur={MAP_BG_BLUR // 4}:2,"
           f"eq=brightness={MAP_BG_DIM},scale={W}:{MAP_H},setsar=1[llbg];"

@@ -18,6 +18,7 @@ ritas längst ner i Livelox-kolumnen.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -449,6 +450,9 @@ class Job:
     output_file: str
     headcam_sync: float = 0.0         # tid i headcam när "synkögonblicket" sker (t.ex. starten)
     livelox_sync: float = 0.0         # samma ögonblick i Livelox-inspelningen
+    # Hastigheten i Livelox när kartan spelades in (1 = verklig tid, 4 = fyra gånger fortare).
+    # Inspelningen saktas ner lika mycket, så att kartan går i takt med headcam-filmen.
+    livelox_speed: float = 1.0
     lead_in: float = 5.0              # sekunder att ta med före synkögonblicket
     end_time: Optional[float] = None  # tid i headcam där videon ska sluta (None = till slutet)
     tail_seconds: Optional[float] = None  # bara de sista N sekunderna (provvideo vid slutet)
@@ -503,6 +507,57 @@ def _even(x: float) -> int:
     return int(x) // 2 * 2
 
 
+LIVELOX_SPEED_MIN = 1.0
+LIVELOX_SPEED_MAX = 32.0
+LIVELOX_SPEEDS = (1, 2, 4, 8, 16)   # knapparna i steg 1
+
+
+def livelox_seek(hc_time: float, headcam_sync: float, livelox_sync: float, speed: float,
+                 livelox_duration: float) -> Tuple[float, float]:
+    """Var i Livelox-inspelningen en viss tid i headcam-filmen finns: (tid i inspelningen,
+    svart väntetid i videon innan kartan börjar). Inspelningen är gjord i speed gånger
+    verklig fart, så speed sekunder i headcam motsvarar en sekund i inspelningen."""
+    ll_t = livelox_sync + (hc_time - headcam_sync) / speed
+    delay = 0.0
+    if ll_t < 0:
+        delay, ll_t = -ll_t * speed, 0.0
+    # Börjar videon efter att Livelox-inspelningen tagit slut: visa sista kartbilden.
+    return min(ll_t, max(0.0, livelox_duration - 1.0)), delay
+
+
+def livelox_slowdown(speed: float, fps: str) -> str:
+    """Filter som saktar ner en Livelox-inspelning gjord i högre fart till verklig tid.
+    Varje kartbild visas då längre; framerate tonar mjukt mellan bilderna i stället för att
+    kartan hoppar (billigt: kartan är liten jämfört med headcam-filmen)."""
+    if abs(speed - 1.0) < 1e-6:
+        return ""
+    return f"setpts=(PTS-STARTPTS)*{speed:g},framerate=fps={fps},"
+
+
+# Headcam-filmen har nästan alltid tid före starten och efter målgången som Livelox-
+# inspelningen saknar. När bara hela längderna är kända delas kvoten med det här talet.
+HEADCAM_EXTRA = 1.3
+
+
+def guess_livelox_speed(headcam_duration: float, livelox_duration: float,
+                        race_in_headcam: Optional[float] = None,
+                        race_in_livelox: Optional[float] = None) -> Optional[int]:
+    """Gissa farten i Livelox: en inspelning i 4x är ungefär en fjärdedel så lång som loppet.
+
+    När starten och målgången är markerade jämförs loppets längd i headcam-filmen
+    (målgång - start) med resten av Livelox-inspelningen efter starten (man stoppar
+    inspelningen vid målgången). Annars jämförs hela längderna, och då räknas med att
+    headcam-filmen är ungefär 1,3 gånger så lång som loppet. Kvoten avrundas till närmaste
+    knapp (i logaritmisk skala). None om något saknas."""
+    if race_in_headcam and race_in_livelox and race_in_headcam > 0 and race_in_livelox > 0:
+        ratio = race_in_headcam / race_in_livelox
+    elif headcam_duration > 0 and livelox_duration > 0:
+        ratio = headcam_duration / livelox_duration / HEADCAM_EXTRA
+    else:
+        return None
+    return min(LIVELOX_SPEEDS, key=lambda s: abs(math.log(max(ratio, 0.01) / s)))
+
+
 def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: MediaInfo,
                encoder: str, font: Optional[str] = None, bold_font: Optional[str] = None,
                tmpdir: Optional[str] = None, hwaccel: Optional[str] = None) -> Plan:
@@ -520,6 +575,8 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
             f"Synktiden i Livelox ({format_time(job.livelox_sync)}) ligger utanför inspelningen "
             f"(som är {format_time(livelox_info.duration)} lång)."
         )
+    if not (LIVELOX_SPEED_MIN <= job.livelox_speed <= LIVELOX_SPEED_MAX):
+        raise VideoMakerError("Hastigheten i Livelox måste vara mellan 1x och 32x.")
     if not (160 <= job.livelox_width <= OUT_W - 640):
         raise VideoMakerError("Livelox-kolumnens bredd måste vara mellan 160 och 1280 pixlar.")
     if sum(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock)) > 1:
@@ -542,13 +599,8 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         raise VideoMakerError("Sluttiden måste ligga efter starttiden.")
     duration = end - start
 
-    # Livelox-tid = headcam-tid - headcam_sync + livelox_sync
-    ll_seek = start - job.headcam_sync + job.livelox_sync
-    ll_delay = 0.0
-    if ll_seek < 0:
-        ll_delay, ll_seek = -ll_seek, 0.0
-    # Börjar videon efter att Livelox-inspelningen tagit slut: visa sista kartbilden.
-    ll_seek = min(ll_seek, max(0.0, livelox_info.duration - 1.0))
+    ll_seek, ll_delay = livelox_seek(start, job.headcam_sync, job.livelox_sync,
+                                     job.livelox_speed, livelox_info.duration)
 
     ffmpeg = find_tool("ffmpeg")
     cmd: List[str] = [ffmpeg, "-hide_banner", "-y", "-nostdin"]
@@ -677,7 +729,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         f"format=yuv420p[base]"
     )
     ll_chain = (
-        f"[{ll_idx}:v]scale={lw}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+        f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, out_fps)}scale={lw}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
         f"setsar=1,format=yuv420p"
     )
     if ll_delay > 0:
