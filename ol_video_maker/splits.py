@@ -15,6 +15,7 @@ Programmet hämtar aldrig något från Livelox: användaren kopierar tabellen sj
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -22,11 +23,14 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 _TIME = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
 _PLACE = re.compile(r"^\((\d+)\)$")
-_LENGTH = re.compile(r"^(\d+)\s*m$")
+# Sträcklängd: "500 m", "1 020 m" / "1.020 m" (tusentalsavgränsare), "1,02 km" eller "1.2 km".
+_LENGTH = re.compile(r"^(\d[\d\s.,']*?)\s*(km|m)$", re.IGNORECASE)
 STATUSES = {"mp", "dns", "dnf", "dsq", "dq", "ot", "ej start", "utg", "felst", "disk", "bröt",
             "ejs", "ej st"}
 NOT_STARTED = {"dns", "ej start", "ejs", "ej st"}
 TREND_LIMIT = 3          # så många placeringar på en sträcka räknas som snabb/trött
+MAX_LENGTH_CELL = 32     # längre celler är inte en sträcklängd (och tolkas inte alls)
+MAX_LENGTH_M = 100_000   # 100 km: längre sträckor finns inte
 MAX_SHOWN = 8            # högst så många löpare i videon (fler blir en klump på linjen)
 
 
@@ -37,6 +41,37 @@ def parse_seconds(text: str) -> Optional[int]:
         return None
     h, mi, se = m.groups()
     return int(h or 0) * 3600 + int(mi) * 60 + int(se)
+
+
+def parse_length(text: str) -> Optional[float]:
+    """Sträckans längd i meter, eller None om cellen inte är en längd. Långa celler och
+    orimliga längder (inte ändliga, 0 eller över 100 km) räknas inte som längder."""
+    s = (text or "").strip()
+    if len(s) > MAX_LENGTH_CELL:
+        return None
+    m = _LENGTH.match(s)
+    if not m:
+        return None
+    num, unit = m.group(1), m.group(2).lower()
+    if unit == "m":
+        digits = re.sub(r"\D", "", num)       # mellanslag, punkt och komma är tusental
+        value = float(digits) if digits else None
+    else:
+        try:
+            value = float(re.sub(r"[\s']", "", num).replace(",", ".")) * 1000
+        except ValueError:
+            value = None
+    if value is None or not math.isfinite(value) or not 0 < value <= MAX_LENGTH_M:
+        return None
+    return value
+
+
+def _length_row(cells: Sequence[str]) -> List[Optional[float]]:
+    """Längderna i rubrikens andra rad, en per kolumnpar. None där längden saknas."""
+    out = [parse_length(x) for x in cells[4::2]]
+    while out and out[-1] is None:
+        out.pop()
+    return out
 
 
 def _place(text: str) -> Optional[int]:
@@ -87,13 +122,13 @@ def parse(text: str) -> Splits:
     rows = [r.split("\t") for r in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     rows = [r + [""] * (4 - len(r)) for r in rows if any(x.strip() for x in r)]
     controls: List[str] = []
-    lengths: List[int] = []
-    for r in rows[:4]:   # rubrikrader: kontrollnummer och sträcklängder
+    lengths: List[Optional[float]] = []
+    for r in rows[:8]:   # rubrikrader: kontrollnummer och sträcklängder
         key = r[1].strip().lower()
         if key in ("name", "namn"):
             controls = [x.strip() for x in r[4::2] if x.strip()]
-        if key in ("club", "klubb"):
-            lengths = [int(m.group(1)) for x in r[4::2] if (m := _LENGTH.match(x.strip()))]
+        if not lengths and (key in ("club", "klubb") or any(parse_length(x) for x in r[4::2])):
+            lengths = _length_row(r)
     runners: List[Runner] = []
     i = 0
     while i < len(rows):
@@ -139,10 +174,18 @@ def parse(text: str) -> Splits:
     if controls and len(controls) == n:
         controls = controls[:-1]
     controls = (controls + [str(k + 1) for k in range(len(controls), n - 1)])[:max(0, n - 1)]
-    if len(lengths) != n:
-        lengths = [1] * n          # okända längder: alla sträckor lika långa
-    return Splits(controls=controls + ["Mål"], lengths=[float(v) for v in lengths],
+    return Splits(controls=controls + ["Mål"], lengths=_fill_lengths(lengths, n),
                   runners=runners)
+
+
+def _fill_lengths(lengths: Sequence[Optional[float]], n: int) -> List[float]:
+    """n sträcklängder i meter. Saknas några får de medellängden av de kända, så att de andra
+    sträckorna ändå blir rätt långa. Är ingen längd känd blir alla sträckor lika långa."""
+    got = [v for v in list(lengths)[:n] if v]
+    if not got:
+        return [1.0] * n
+    mean = sum(got) / len(got)
+    return [float(v) if v else mean for v in (list(lengths) + [None] * n)[:n]]
 
 
 # ---------------------------------------------------------------------------
