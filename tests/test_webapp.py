@@ -298,3 +298,48 @@ class VillkorTest(WebAppTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")
+class LiveloxSpeedTest(unittest.TestCase):
+    """Hastigheten i Livelox: gissningen, eget val och finjusteringen i steg 4."""
+
+    def test_guess_and_choice(self):
+        st = State(Dialogs())
+        # Headcam 24 s med 8 s extra; Livelox i 4x: 4 s (1 s före starten + 3 s lopp).
+        folder = tempfile.mkdtemp()
+        hc, ll = os.path.join(folder, "hc.mp4"), os.path.join(folder, "ll.mp4")
+        make_clip(hc, 24, "320x180", audio=False)
+        make_clip(ll, 4, "320x180", audio=False)
+        st.load({"which": "headcam", "files": [hc]})
+        st.load({"which": "livelox", "files": [ll]})
+        for _ in range(100):
+            s = st.snapshot()
+            if s["hc"] and s["ll"]:
+                break
+            threading.Event().wait(0.1)
+        self.assertFalse(s["llSpeedBasis"]["race"])
+        self.assertEqual(s["llSpeedGuess"], 4)     # 24 / 4 / 1,3
+        # Start och målgång: loppet är 12 s i headcam och 3 s i Livelox = 4x
+        st.mark({"what": "hc", "t": 4.0})
+        st.mark({"what": "ll", "t": 1.0})
+        st.mark({"what": "end", "t": 16.0})
+        s = st.snapshot()
+        self.assertTrue(s["llSpeedBasis"]["race"])
+        self.assertEqual((s["llSpeedGuess"], s["llSpeed"], s["llSpeedChosen"]), (4, 4, False))
+        st.set_ll_speed({"speed": 8})
+        s = st.snapshot()
+        self.assertEqual((s["llSpeed"], s["llSpeedChosen"]), (8, True))
+        with self.assertRaises(ValueError):
+            st.set_ll_speed({"speed": 3})
+        self.assertEqual(st.make_job("x.mp4").livelox_speed, 8)
+        # Knapparna i steg 4 flyttar i verklig tid: 1 s i headcam = 1/8 s i inspelningen
+        st.nudge({"dt": 1.0})
+        self.assertAlmostEqual(st.snapshot()["llSync"], 1.125)
+        # Ny inspelning: gissa igen
+        st.load({"which": "livelox", "files": [ll]})
+        for _ in range(100):
+            if not st.loading["livelox"]:
+                break
+            threading.Event().wait(0.1)
+        self.assertFalse(st.snapshot()["llSpeedChosen"])

@@ -470,3 +470,13 @@ textarea.paste::placeholder{color:#a49a80}
 .kapsplits .mesel{width:100%;margin-top:6px}
 .kapsplits .link{display:inline-block;margin-top:6px;cursor:pointer}
 @media (max-width:900px){.kapbox{flex-direction:column}.kaptext{width:100%}}
+
+
+/* Hastighet i Livelox (steg 1, skiss B) */
+.fart{margin:12px 0 4px;padding:12px 14px;border-radius:10px;background:var(--tint);border:1px solid var(--seg)}
+.fart h3{margin:0 0 2px;font-size:14.5px}
+.fart .gissa{font-size:13px;color:var(--ok);font-weight:600;margin-top:2px}
+.fart .gissa small{display:block;color:var(--muted);font-weight:400;margin-top:1px}
+.fart .seg{margin:8px 0 6px;max-width:330px}
+.fart .seg button{font-size:15px;padding:8px 0}
+.fart p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
