@@ -1561,7 +1561,8 @@ const CreatePage = {
     }
     const out = reels ? sh.output : S.output;
     if (document.activeElement !== this.path) this.path.value = out;
-    this.makeBtn.disabled = S.running || (reels && !sh.clips.length);
+    // Utan sökväg vet man inte var videon hamnar: knappen är grå tills den är vald.
+    this.makeBtn.disabled = S.running || (reels && !sh.clips.length) || !(out || "").trim();
     // Klar gäller bara den sorts video som är vald nu (byter man sort börjar man om).
     // Klar gäller bara den sorts video som är vald nu (Full HD, 4K eller Reels, #31).
     const sameKind = S.render.kind === (reels ? "short" : "make") && S.render.quality === S.quality;
@@ -1577,6 +1578,8 @@ const CreatePage = {
   hint() {
     if (S.running) return S.render.kind === "short" ? "Den korta videon skapas. Vänta tills den är klar."
       : "Videon skapas. Vänta tills den är klar.";
+    if (!((S.quality === 3 ? S.short.output : S.output) || "").trim())
+      return "Välj var videon ska sparas. Tryck på <b>Ändra…</b>";
     if (S.render.ok !== true || S.render.quality !== S.quality) return null;
     if (S.render.kind === "make") return "Videon är klar! Vill du också ha en kort video för mobilen? Välj <b>Reels för mobilen</b> och tryck på <b>Skapa videon</b> igen.";
     if (S.render.kind === "short") return "Den korta videon är klar! Skicka den till mobilen och ladda upp den.";
