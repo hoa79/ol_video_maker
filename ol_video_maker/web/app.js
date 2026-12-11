@@ -279,9 +279,9 @@ const LIVELOX_GUIDE = [
   {group: "I Livelox", text: "<b>Välj löparen</b> som ska visas. Kryssa i dig själv i listan <b>Participants</b>.",
    more: "Vill du visa flera? Kryssa i dem också.",
    pic: `<img src="/static/livelox/deltagare.png" width="99" height="160" alt="Listan Participants i Livelox">`},
-  {text: "<b>Välj uppspelningshastighet 4x.</b> Dra reglaget längst ner åt höger tills det står 4x.",
+  {text: "<b>Välj uppspelningshastighet 4x.</b> Reglaget längst ner står på 1x från början (som på bilden). Dra det åt höger tills det står 4x.",
    more: "Då tar inspelningen en fjärdedel av tiden. Programmet saktar sedan ner kartan så att den går i takt med headcam-filmen.",
-   pic: `<img src="/static/livelox/hastighet.png" width="118" alt="Reglaget för hastighet">`},
+   pic: `<img src="/static/livelox/hastighet.png" width="118" alt="Reglaget för hastighet, här på 1x">`},
   {text: "<b>Välj Follow selected participant.</b> Klicka på knappen uppe till vänster på kartan och välj det nedersta alternativet.",
    more: "Då följer kartan med dig hela loppet.",
    pic: `<img src="/static/livelox/folj.png" width="241" alt="Menyn för att följa löpare"><span class="ring" style="left:0.7%;top:76%;width:98.6%;height:20.5%"></span>`},
@@ -544,7 +544,7 @@ const FilesPage = {
           h("h3", {}, "⏩ Hastighet i Livelox när du spelade in"), c.speedTxt,
           h("div", {class: "seg", role: "group", "aria-label": "Hastighet i Livelox"},
             ...[1, 2, 4, 8, 16].map((x) => c.speedBtns[x] = h("button", {onclick: () => api("set_ll_speed", {speed: x})}, `${x}x`))),
-          h("p", {}, "Stämmer det inte? Klicka på rätt hastighet. Programmet saktar ner kartan så att den går i takt med headcam-filmen."));
+          c.speedHelp = h("p"));
       }
       c.el = h("div", {class: "card pick"},
         h("h2", {}, c.num = num(step), `${icon} ${title}`),
@@ -599,6 +599,8 @@ const FilesPage = {
       b.setAttribute("aria-pressed", +x === S.llSpeed ? "true" : "false");
     }
     const g = S.llSpeedGuess;
+    c.speedHelp.textContent = (S.llSpeedChosen ? "" : "Stämmer det inte? Klicka på rätt hastighet. ") +
+      "Programmet saktar ner kartan så att den går i takt med headcam-filmen.";
     if (S.llSpeedChosen) {
       c.speedTxt.innerHTML = `✓ Du valde ${S.llSpeed}x` +
         (g && g !== S.llSpeed ? `<small>Programmet gissade ${g}x utifrån filmernas längd.</small>` : "");

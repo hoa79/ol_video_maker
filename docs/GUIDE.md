@@ -71,12 +71,13 @@ Steg 1–3 gör du i Livelox, steg 4–9 i Windows.
 
     ![Listan Participants i Livelox](livelox_deltagare.png)
 
-2. **Välj uppspelningshastighet 4x.** Dra reglaget längst ner åt höger tills det står 4x.
+2. **Välj uppspelningshastighet 4x.** Reglaget längst ner står på 1x från början (som på
+   bilden). Dra det åt höger tills det står 4x.
    Då tar inspelningen bara en fjärdedel av tiden. Programmet saktar sedan ner kartan så att
    den går i takt med headcam-filmen. (Spelar du in i 1x blir kartan mjukast, men det tar lika
    lång tid som loppet. 8x går ännu fortare, men kartan rör sig lite ryckigare.)
 
-    ![Reglaget för hastighet](livelox_hastighet.png)
+    ![Reglaget för hastighet, här på 1x](livelox_hastighet.png)
 
 3. **Välj Follow selected participant.** Klicka på knappen uppe till vänster på kartan och
    välj det nedersta alternativet. Då följer kartan med dig hela loppet.
