@@ -949,7 +949,8 @@ class State:
                                 "action": "make_short", "body": {"path": out, "overwrite": True}}}
         with self.lock:
             # Kontrollernas namn kommer från sträcktiderna, då anges även de som källa.
-            from_splits = any(c.name.startswith("Kontroll") for c in self.clips)
+            placing = self.placing_track()
+            from_splits = placing is not None or any(c.name.startswith("Kontroll") for c in self.clips)
             credit = PLACING_CREDIT if from_splits else DEFAULT_CREDIT
             job = ShortJob(headcam_files=[c.path for c in self.hc_tl.clips],
                            livelox_file=self.ll_tl.clips[0].path, output_file=out,
@@ -958,7 +959,10 @@ class State:
                            livelox_speed=self.ll_speed(),
                            headcam_flip=self.hc_flip, credit_text=credit,
                            race_end=self.end_time,
-                           finish=self.official_time() if self.splits is not None else None)
+                           finish=self.official_time() if self.splits is not None else None,
+                           # Det som är valt under videon läggs ovanpå filmen nertill (#57).
+                           pulse=self.pulse_track(), placing=placing,
+                           terrain=self.terrain_track(), clock=self.clock_track())
             est = self.short_info()["estimate"]
         self._start_render("short", job, "Skapar den korta videon…", open_when_done=False,
                            estimate=est, runner=render_short)

@@ -558,6 +558,67 @@ def guess_livelox_speed(headcam_duration: float, livelox_duration: float,
     return min(LIVELOX_SPEEDS, key=lambda s: abs(math.log(max(ratio, 0.01) / s)))
 
 
+def pulse_overlays(b, k: int, H: int, font: Optional[str], bold_font: Optional[str]) -> str:
+    """Pulsbandets overlay-kedja (hjärtat, kurvan, siffran och zonskylten) för en bild som är
+    H pixlar hög; bandet ligger längst ner. Börjar med "[pm];" och fortsätter kedjan.
+    Används av den vanliga videon och av Reels (#57)."""
+    from .pulse_video import BAND_H
+    overlay = (
+        f"[pm];[pm]sendcmd=f='{_escape_filter_value(b.cmd_file)}'[pm0];"
+        f"[pm0][pband]overlay=x={b.gx}:y={b.gy}[pm1];"
+        f"[pm1][phs]overlay@phs=x='{b.x_expr}-{b.heart // 2}':y=-1000[pm2];"
+        f"[pm2][phb]overlay@phb=x='{b.x_expr}-{b.heart_big // 2}':y=-1000"
+    )
+    if b.zones:
+        # Zonskylten (rundade hörn, #48). Före första pulsvärdet står den utanför bilden.
+        from .pulse_video import CHIP_X, CHIP_Y
+        cy = H - BAND_H * k + CHIP_Y * k if b.first_zone is not None else -1000
+        overlay += f"[pm3];[pm3][pzc]overlay@pzchip=x={CHIP_X * k}:y={cy}"
+    text_font = bold_font or font
+    if text_font:
+        band_y = H - BAND_H * k
+        ff = _escape_filter_value(text_font)
+        if b.zones:
+            from .pulse_video import (CHIP_H, CHIP_W, CHIP_X, CHIP_Y, ZONE_COLORS,
+                                      hex_color, zone_chip_text, zone_name_text)
+            shown = b.first_zone is not None
+            zc = hex_color(ZONE_COLORS[b.first_zone if shown else 0])
+        else:
+            zc = "0xff5a6a"
+        overlay += (
+            f",drawtext@pbpm=fontfile='{ff}':text='{b.first_bpm}':fontsize={66 * k}"
+            f":fontcolor={zc}:x={30 * k}:y={band_y + 30 * k}"
+        )
+        if b.zones:
+            # Skylttexten på skylten och zonens namn under den (design A, #30).
+            chip_txt = zone_chip_text(b.first_zone) if shown else "\u00a0"
+            name_txt = zone_name_text(b.first_zone) if shown else "\u00a0"
+            overlay += (
+                f",drawtext@pzon=fontfile='{ff}':text='{chip_txt}'"
+                f":expansion=none:fontsize={26 * k}:fontcolor=0x141414"
+                f":x={CHIP_X * k}+({CHIP_W * k}-text_w)/2"
+                f":y={band_y + CHIP_Y * k}+({CHIP_H * k}-text_h)/2"
+            )
+            if font:
+                overlay += (
+                    f",drawtext@pzname=fontfile='{_escape_filter_value(font)}'"
+                    f":text='{name_txt}':expansion=none"
+                    f":fontsize={21 * k}:fontcolor={zc}:x={182 * k}:y={band_y + 94 * k}"
+                )
+        if font:
+            f2 = _escape_filter_value(font)
+            overlay += (
+                f",drawtext=fontfile='{f2}':text='slag/min':expansion=none:fontsize={22 * k}"
+                f":fontcolor=white@0.85:x={32 * k}:y={band_y + 102 * k}"
+            )
+            if b.max_bpm:
+                overlay += (
+                    f",drawtext=fontfile='{f2}':text='max {b.max_bpm}':expansion=none"
+                    f":fontsize={18 * k}:fontcolor=0x8a8a8a:x={32 * k}:y={band_y + 134 * k}"
+                )
+    return overlay
+
+
 def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: MediaInfo,
                encoder: str, font: Optional[str] = None, bold_font: Optional[str] = None,
                tmpdir: Optional[str] = None, hwaccel: Optional[str] = None) -> Plan:
@@ -755,60 +816,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         credit_drawn = True
     pulse_drawn = False
     if band is not None:
-        b = band
-        overlay += (
-            f"[pm];[pm]sendcmd=f='{_escape_filter_value(b.cmd_file)}'[pm0];"
-            f"[pm0][pband]overlay=x={b.gx}:y={b.gy}[pm1];"
-            f"[pm1][phs]overlay@phs=x='{b.x_expr}-{b.heart // 2}':y=-1000[pm2];"
-            f"[pm2][phb]overlay@phb=x='{b.x_expr}-{b.heart_big // 2}':y=-1000"
-        )
-        if b.zones:
-            # Zonskylten (rundade hörn, #48). Före första pulsvärdet står den utanför bilden.
-            from .pulse_video import CHIP_X, CHIP_Y
-            cy = H - BAND_H * k + CHIP_Y * k if b.first_zone is not None else -1000
-            overlay += f"[pm3];[pm3][pzc]overlay@pzchip=x={CHIP_X * k}:y={cy}"
-        text_font = bold_font or font
-        if text_font:
-            band_y = H - BAND_H * k
-            ff = _escape_filter_value(text_font)
-            if b.zones:
-                from .pulse_video import (CHIP_H, CHIP_W, CHIP_X, CHIP_Y, ZONE_COLORS,
-                                          hex_color, zone_chip_text, zone_name_text)
-                shown = b.first_zone is not None
-                zc = hex_color(ZONE_COLORS[b.first_zone if shown else 0])
-            else:
-                zc = "0xff5a6a"
-            overlay += (
-                f",drawtext@pbpm=fontfile='{ff}':text='{b.first_bpm}':fontsize={66 * k}"
-                f":fontcolor={zc}:x={30 * k}:y={band_y + 30 * k}"
-            )
-            if b.zones:
-                # Skylttexten på skylten och zonens namn under den (design A, #30).
-                chip_txt = zone_chip_text(b.first_zone) if shown else "\u00a0"
-                name_txt = zone_name_text(b.first_zone) if shown else "\u00a0"
-                overlay += (
-                    f",drawtext@pzon=fontfile='{ff}':text='{chip_txt}'"
-                    f":expansion=none:fontsize={26 * k}:fontcolor=0x141414"
-                    f":x={CHIP_X * k}+({CHIP_W * k}-text_w)/2"
-                    f":y={band_y + CHIP_Y * k}+({CHIP_H * k}-text_h)/2"
-                )
-                if font:
-                    overlay += (
-                        f",drawtext@pzname=fontfile='{_escape_filter_value(font)}'"
-                        f":text='{name_txt}':expansion=none"
-                        f":fontsize={21 * k}:fontcolor={zc}:x={182 * k}:y={band_y + 94 * k}"
-                    )
-            if font:
-                f2 = _escape_filter_value(font)
-                overlay += (
-                    f",drawtext=fontfile='{f2}':text='slag/min':expansion=none:fontsize={22 * k}"
-                    f":fontcolor=white@0.85:x={32 * k}:y={band_y + 102 * k}"
-                )
-                if b.max_bpm:
-                    overlay += (
-                        f",drawtext=fontfile='{f2}':text='max {b.max_bpm}':expansion=none"
-                        f":fontsize={18 * k}:fontcolor=0x8a8a8a:x={32 * k}:y={band_y + 134 * k}"
-                    )
+        overlay += pulse_overlays(band, k, H, font, bold_font)
         chains += band.chains
         pulse_drawn = True
     placing_drawn = False

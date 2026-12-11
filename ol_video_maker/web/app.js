@@ -1566,8 +1566,8 @@ const CreatePage = {
     if (S.placingOn) vals.push(["Under videon", "🏃 Placering"]);
     if (S.terrainOn) vals.push(["Under videon", "⛰️ Höjd och fart"]);
     if (S.clockOn) vals.push(["Under videon", "⏱ Klocka"]);
-    // Den korta videon har bara kartan och bitarnas skyltar, inget under eller ovanför.
-    this.sum.innerHTML = (reels ? vals.slice(0, 4) : vals).map(([l, v]) => `<div>${l}<b>${esc(v)}</b></div>`).join("");
+    // I den korta videon ligger det som är valt under videon ovanpå filmen nertill (#57).
+    this.sum.innerHTML = (reels ? vals.filter((v, i) => i < 4 || v[0] === "Under videon") : vals).map(([l, v]) => `<div>${l}<b>${esc(v)}</b></div>`).join("");
     const fast = S.fast4k && S.canFast;
     for (const c of this.choices) {
       c.el.className = "choice fmt" + (S.quality === c.q ? " on" : "");

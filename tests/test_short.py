@@ -153,6 +153,39 @@ class RenderShort(unittest.TestCase):
         r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 2)     # svarta rutan syns
         self.assertLess(r, 80); self.assertLess(g, 80)
 
+    def test_clock_on_top_of_film(self):
+        """#57: det som är valt under videon (här klockan) ligger nertill ovanpå filmen, med
+        genomskinlig bakgrund: filmen (röd) syns runt siffrorna, och siffrorna är vita."""
+        from ol_video_maker.clock_video import ClockTrack
+        from ol_video_maker.short_video import BAND_OUT_H, BAND_Y
+        out = os.path.join(self.tmp, "kort_klocka.mp4")
+        job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll, output_file=out,
+                       clips=[Clip(0.5, 3, "Start")], headcam_sync=1, livelox_sync=0,
+                       clock=ClockTrack(race_start=1.0, finish=None))
+        render_short(job)
+        r, g, b = pixel(out, 2.0, W - 40, BAND_Y + 20)      # tomt i fältet: filmen syns
+        self.assertGreater(r, 120); self.assertLess(g, 60)
+        # Hela fältet läses en gång: finns det vita siffror?
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "2.0", "-i", out, "-frames:v", "1",
+                              "-vf", f"format=rgb24,crop={W}:{BAND_OUT_H}:0:{BAND_Y}",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True, check=True).stdout
+        whites = sum(1 for i in range(0, len(raw) - 2, 3)
+                     if raw[i] > 200 and raw[i + 1] > 200 and raw[i + 2] > 200)
+        self.assertGreater(whites, 500)
+
+    def test_two_things_under_video(self):
+        from ol_video_maker.clock_video import ClockTrack
+        from ol_video_maker.placing_video import PlacingTrack
+        from ol_video_maker.splits import Splits
+        sp = Splits(controls=["31", "Mål"], lengths=[1, 1], runners=[runner("A", [10, 20])])
+        job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll,
+                       output_file=os.path.join(self.tmp, "x.mp4"), clips=[Clip(0, 2)],
+                       clock=ClockTrack(race_start=1.0, finish=None),
+                       placing=PlacingTrack(sp, [], 0, True, race_start=0.0))
+        with self.assertRaises(VideoMakerError):
+            render_short(job)
+
     def test_too_long(self):
         job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll,
                        output_file=os.path.join(self.tmp, "x.mp4"), clips=[Clip(0, 61)])
