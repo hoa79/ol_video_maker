@@ -234,8 +234,10 @@ Du kan alltid klicka på **Tillbaka** och ändra.
 ### Kort video för mobilen (Reels)
 
 Valet **Reels för mobilen** i steg 5 gör en kort video på högst 1 minut i stående format
-(9:16) för TikTok, Instagram och Reels. Headcam-bilden ligger överst och kartan under, så
-kartan täcker aldrig filmen. Hela Livelox-inspelningen syns, inget skärs bort. Vill du ha både
+(9:16) för TikTok, Instagram och Reels. Headcam-filmen fyller hela bilden; eftersom filmen är
+liggande syns mittendelen av den. Livelox-kartan ligger uppe till höger som ett genomskinligt
+lager: det vita i kartan tas bort och kanterna tonas ut, så att filmen syns igenom. Hela
+Livelox-inspelningen syns, inget skärs bort. Vill du ha både
 en YouTube-video och en kort video gör du dem efter varandra: skapa den ena, välj den andra
 och klicka på **Skapa videon** igen.
 

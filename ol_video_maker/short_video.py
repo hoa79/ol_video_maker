@@ -5,16 +5,17 @@ några kontroller och målgången. Varje bit skapas för sig och bitarna fogas s
 att kodas om. Då behöver ffmpeg bara öppna en headcam-fil i taget (4K-avkodning på
 grafikkortet tål inte många filer samtidigt), och förloppet blir jämnt.
 
-Layout (1080 x 1920):
+Layout (1080 x 1920), skiss D2 som valdes 2026-12-11 (#56):
     +-----------------------+  0
-    | [Kontroll 7 · 23:14]  |      bitens namn ligger ovanpå headcam-bilden
-    |   Headcam (16:9)      |      hela headcam-bilden, inget beskärs
-    +-----------------------+  608
-    |░░|                |░░|
-    |░░| Livelox-kartan |░░|      hela inspelningen syns, inget beskärs. Det som blir över
-    |░░|                |░░|      fylls med en suddig, mörkare kopia av kartan.
-    +-----------------------+  1740
-    |    Karta: Livelox     |      källan i det mörka bandet, så den aldrig täcker kartan (#31)
+    |        .--------.     |      Livelox-kartan uppe till höger som ett lager ovanpå filmen.
+    |        | karta  |     |      Det vita i kartan tas bort (genomskinligt), kanterna tonas
+    |        '--------'     |      ut mjukt och en svag vit slöja bakom gör linjerna läsbara.
+    |                       |
+    |  Headcam i helbild    |      headcam fyller hela bilden; den liggande filmen beskärs på
+    |  (mitten av filmen)   |      sidorna till stående. Ingen skylt med kontroll och tid.
+    |                       |
+    |░░░░░░░░░░░░░░░░░░░░░░░|  1660 mjuk mörk toning nertill (läsbar text över filmen)
+    |    Karta: Livelox     |
     |  ==== förlopp ====    |      appens egen text hamnar här
     +-----------------------+  1920
 """
@@ -37,15 +38,18 @@ if TYPE_CHECKING:  # pragma: no cover
     from .splits import Splits
 
 W, H = 1080, 1920
-HC_Y, HC_H = 0, 608         # headcam 16:9 i full bredd, bitens namn ligger ovanpå
-LABEL_Y = 40                # bitens namn
-BOTTOM_Y = 1740             # mörkt band med förloppet (appens text får täcka det)
-MAP_Y = HC_Y + HC_H
-MAP_H = BOTTOM_Y - MAP_Y    # 1132
-MAP_BG_BLUR = 30            # hur suddig kopian bakom kartan är
-MAP_BG_DIM = -0.25          # och hur mycket mörkare (eq=brightness)
+MAP_MAX_W, MAP_MAX_H = 700, 874   # största kartan uppe till höger (D2)
+MAP_MARGIN = 10             # avstånd till högerkanten
+MAP_TOP = 30                # avstånd till överkanten
+MAP_EDGE = 50               # så brett kartans kanter tonas ut (px)
+MAP_VEIL = 0.35             # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit)
+KEY_SIMILARITY = 0.12       # colorkey: så nära vitt som blir helt genomskinligt
+KEY_BLEND = 0.18            # och mjuk övergång därifrån (inga taggiga kanter)
+SHADE_H = 260               # mörk toning nertill bakom källan och förloppet
+SHADE_MAX = 0.8             # så mörk den är längst ner
+BOTTOM_Y = H - 180          # överkanten på området där källan och förloppet står
 BAR_H = 12
-BAR_Y = BOTTOM_Y + 50       # förloppsstapeln i bandet, med marginal på sidorna
+BAR_Y = BOTTOM_Y + 50       # förloppsstapeln, med marginal på sidorna
 BAR_X = 48
 FPS = "30"                  # mobilerna visar 30 bilder/s, och det går snabbt att skapa
 CLIP_SECONDS = 8.0          # en bit som användaren lägger till
@@ -247,8 +251,86 @@ def _pieces(clip: Clip, infos: Sequence[MediaInfo]) -> List[Tuple[MediaInfo, flo
     return out
 
 
+def map_size(ll_w: int, ll_h: int) -> Tuple[int, int]:
+    """Kartans storlek uppe till höger: hela inspelningen syns och får plats i
+    MAP_MAX_W x MAP_MAX_H (jämna mått)."""
+    s = min(MAP_MAX_W / max(1, ll_w), MAP_MAX_H / max(1, ll_h))
+    return max(2, int(ll_w * s) // 2 * 2), max(2, int(ll_h * s) // 2 * 2)
+
+
+def _smooth(d: float, edge: float) -> float:
+    """0 vid kanten, 1 en bit in, mjuk övergång (smoothstep)."""
+    x = min(1.0, max(0.0, d / edge))
+    return x * x * (3 - 2 * x)
+
+
+def _pam(w: int, h: int, rows) -> bytes:
+    head = (b"P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+            % (w, h))
+    return head + b"".join(rows)
+
+
+def _feather(w: int, h: int) -> Tuple[List[float], List[float]]:
+    edge = min(MAP_EDGE, w / 4, h / 4)
+    fx = [_smooth(min(x + 0.5, w - x - 0.5), edge) for x in range(w)]
+    fy = [_smooth(min(y + 0.5, h - y - 0.5), edge) for y in range(h)]
+    return fx, fy
+
+
+def edge_image(w: int, h: int) -> bytes:
+    """Vit bild som är ogenomskinlig vid kanterna och genomskinlig inåt. Läggs ovanpå kartan
+    före colorkey, så att kartan bleknar mot vitt vid kanten och sedan blir genomskinlig."""
+    fx, fy = _feather(w, h)
+    rows = []
+    for y in range(h):
+        rows.append(b"".join(b"\xff\xff\xff" + bytes((int(255 * (1 - fx[x] * fy[y]) + 0.5),))
+                             for x in range(w)))
+    return _pam(w, h, rows)
+
+
+def veil_image(w: int, h: int) -> bytes:
+    """Den svaga vita slöjan bakom kartan, med samma mjuka kanter."""
+    fx, fy = _feather(w, h)
+    rows = []
+    for y in range(h):
+        rows.append(b"".join(b"\xff\xff\xff" + bytes((int(255 * MAP_VEIL * fx[x] * fy[y] + 0.5),))
+                             for x in range(w)))
+    return _pam(w, h, rows)
+
+
+def shade_image() -> bytes:
+    """Mörk toning nertill: genomskinlig överst, SHADE_MAX svart längst ner."""
+    rows = []
+    for y in range(SHADE_H):
+        a = int(255 * SHADE_MAX * _smooth(y, SHADE_H - 1) + 0.5)
+        rows.append((b"\x00\x00\x00" + bytes((a,))) * W)
+    return _pam(W, SHADE_H, rows)
+
+
+@dataclass
+class LayerFiles:
+    """Bilderna till kartlagret; skapas en gång för hela den korta videon."""
+    edge: str
+    veil: str
+    shade: str
+    map_w: int
+    map_h: int
+
+
+def write_layer_files(folder: str, ll_info: MediaInfo) -> LayerFiles:
+    mw, mh = map_size(ll_info.width or 16, ll_info.height or 9)
+    paths = []
+    for name, data in (("kant.pam", edge_image(mw, mh)), ("slöja.pam", veil_image(mw, mh)),
+                       ("toning.pam", shade_image())):
+        path = os.path.join(folder, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        paths.append(path)
+    return LayerFiles(paths[0], paths[1], paths[2], mw, mh)
+
+
 def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_info: MediaInfo,
-                    encoder: str, out: str, font: Optional[str], bold_font: Optional[str],
+                    encoder: str, out: str, font: Optional[str], layer: LayerFiles,
                     hwaccel: Optional[str], progress_from: float, progress_to: float) -> Plan:
     clip = job.clips[index]
     pieces = _pieces(clip, infos)
@@ -269,14 +351,17 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
     if not has_audio:
         cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i",
                 "anullsrc=channel_layout=stereo:sample_rate=48000"]
-    bar_idx = ll_idx + (1 if has_audio else 2)
+    nxt = ll_idx + (1 if has_audio else 2)
     bar_w = W - 2 * BAR_X
-    cmd += ["-f", "lavfi", "-i", f"color=c={PRIMARY}:s={bar_w}x{BAR_H}:r={FPS}"]
+    i_bar, i_track, i_edge, i_veil, i_shade = range(nxt, nxt + 5)
+    cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", f"color=c={PRIMARY}:s={bar_w}x{BAR_H}:r={FPS}",
+            "-f", "lavfi", "-t", f"{length:.3f}", "-i", f"color=c=0x5a5a5a:s={bar_w}x{BAR_H}:r={FPS}",
+            "-i", layer.edge, "-i", layer.veil, "-i", layer.shade]
 
     chains: List[str] = []
-    norm = (f"fps={FPS},scale={W}:{HC_H}:force_original_aspect_ratio=decrease"
-            f":force_divisible_by=2,pad={W}:{HC_H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,"
-            f"format=yuv420p")
+    # Headcam i helbild: mitten av filmen beskärs till 9:16 först (billigt) och skalas sedan.
+    norm = (f"fps={FPS},crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',"
+            f"scale={W}:{H}:flags=bicubic,setsar=1,format=yuv420p")
     afmt = "aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
     if n == 1:
         chains.append(f"[0:v:0]{norm}[hcv]")
@@ -293,43 +378,39 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
         chains.append(f"{pads}concat=n={n}:v=1:a={1 if has_audio else 0}[hcv]"
                       + ("[hca]" if has_audio else ""))
     flip = "hflip,vflip," if job.headcam_flip else ""
-    chains.append(f"[hcv]{flip}pad={W}:{H}:0:{HC_Y}:color=0x000000,"
-                  f"drawbox=x=0:y={BOTTOM_Y}:w={W}:h={H - BOTTOM_Y}:color=0x151515:t=fill[base]")
-    # Hela Livelox-inspelningen syns: den skalas så att den får plats i rutan (inget beskärs)
-    # och läggs mitt i. Det som blir över fylls med en suddig, mörkare kopia av samma bild,
-    # förstorad så att den täcker hela rutan.
-    # Den suddiga kopian görs i en fjärdedel av storleken; det går fortare och blir mjukare.
-    bw, bh = W // 8 * 2, MAP_H // 8 * 2
-    ll = (f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, str(FPS))}fps={FPS},setsar=1,format=yuv420p,split=2[llb][llf];"
-          f"[llb]scale={bw}:{bh}:force_original_aspect_ratio=increase,"
-          f"crop={bw}:{bh},boxblur={MAP_BG_BLUR // 4}:2,"
-          f"eq=brightness={MAP_BG_DIM},scale={W}:{MAP_H},setsar=1[llbg];"
-          f"[llf]scale={W}:{MAP_H}:force_original_aspect_ratio=decrease:force_divisible_by=2"
-          f":flags=bicubic,setsar=1[llfg];"
-          f"[llbg][llfg]overlay=x=(W-w)/2:y=(H-h)/2,format=yuv420p")
+    chains.append(f"[hcv]{flip}null[base]")
+    # Stillbilderna läses en gång och upprepas av loop-filtret (som i pulse_video).
+    rep = f"loop=loop=-1:size=1,setpts=N/({FPS})/TB"
+    # Slöjan och toningen görs om till videons färgformat redan här, en gång, i stället för
+    # i varje bildruta.
+    chains += [f"[{i_edge}:v]format=rgba,{rep}[edge]",
+               f"[{i_veil}:v]format=yuva420p,{rep}[veil]",
+               f"[{i_shade}:v]format=yuva420p,{rep}[shade]"]
+    # Kartan: skalas till sin ruta, bleknar mot vitt vid kanterna och sedan görs allt vitt
+    # genomskinligt (colorkey). Innan inspelningen börjar är rutan vit = genomskinlig.
+    mw, mh = layer.map_w, layer.map_h
+    mx, my = W - MAP_MARGIN - mw, MAP_TOP
+    ll = (f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, str(FPS))}fps={FPS},"
+          f"scale={mw}:{mh}:flags=bicubic,setsar=1,format=rgb24[llm];"
+          f"[llm][edge]overlay=x=0:y=0:shortest=1:format=rgb")
     if ll_delay > 0:
-        ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=black"
-    chains.append(ll + "[ll]")
-    v = (f"[base][ll]overlay=x=0:y={MAP_Y}:eof_action=repeat[m0];"
-         f"[m0]drawbox=x={BAR_X}:y={BAR_Y}:w={bar_w}:h={BAR_H}:color=0x3a3a3a:t=fill[m1];"
-         # Förloppet för hela den korta videon: fylls från progress_from till progress_to.
-         # Stapeln glider in från vänster; marginalen målas över efteråt.
-         f"[m1][{bar_idx}:v]overlay=eval=frame:y={BAR_Y}:shortest=1"
-         f":x='{BAR_X}-{bar_w}+{bar_w}*({progress_from:.5f}+{progress_to - progress_from:.5f}"
-         f"*min(t/{length:.3f},1))',"
-         f"drawbox=x=0:y={BAR_Y}:w={BAR_X}:h={BAR_H}:color=0x151515:t=fill")
-    if font:
-        ff = _escape_filter_value(bold_font or font)
-        text = _escape_filter_value(label(clip, job.headcam_sync, index + 1, len(job.clips),
-                                          job.race_end, job.finish))
-        v += (f",drawtext=fontfile='{ff}':text='{text}':expansion=none:fontsize=46"
-              f":fontcolor=white:box=1:boxcolor={PRIMARY}:boxborderw=16:x=48:y={LABEL_Y}")
-        if job.credit_text:
-            f2 = _escape_filter_value(font)
-            # I det mörka bandet ovanför förloppet, så att källan aldrig täcker kartan (#31).
-            v += (f",drawtext=fontfile='{f2}':text='{_escape_filter_value(job.credit_text)}'"
-                  f":expansion=none:fontsize=24:fontcolor=white@0.85"
-                  f":x=(w-text_w)/2:y={BOTTOM_Y}+({BAR_Y - BOTTOM_Y}-text_h)/2")
+        ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=white"
+    ll += f",colorkey=color=0xFFFFFF:similarity={KEY_SIMILARITY}:blend={KEY_BLEND}[ll]"
+    chains.append(ll)
+    # Förloppet för hela den korta videon: fylls från progress_from till progress_to. Stapeln
+    # glider in i sin grå ränna; det som hamnar utanför rännan klipps bort av overlay.
+    chains.append(f"[{i_track}:v][{i_bar}:v]overlay=eval=frame:y=0:shortest=1"
+                  f":x='-{bar_w}+{bar_w}*({progress_from:.5f}+{progress_to - progress_from:.5f}"
+                  f"*min(t/{length:.3f},1))'[bar]")
+    v = (f"[base][veil]overlay=x={mx}:y={my}[m0];"
+         f"[m0][ll]overlay=x={mx}:y={my}:eof_action=repeat[m1];"
+         f"[m1][shade]overlay=x=0:y={H - SHADE_H}[m2];"
+         f"[m2][bar]overlay=x={BAR_X}:y={BAR_Y}:eof_action=repeat")
+    if font and job.credit_text:
+        f2 = _escape_filter_value(font)
+        v += (f",drawtext=fontfile='{f2}':text='{_escape_filter_value(job.credit_text)}'"
+              f":expansion=none:fontsize=24:fontcolor=white@0.9:shadowcolor=black@0.6"
+              f":shadowx=2:shadowy=2:x=(w-text_w)/2:y={BOTTOM_Y}+({BAR_Y - BOTTOM_Y}-text_h)/2")
     v += ",format=yuv420p[v]"
     chains.append(v)
     if has_audio:
@@ -375,9 +456,7 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
         raise VideoMakerError(f"Mappen finns inte: {out_dir}")
     infos = [probe(p) for p in job.headcam_files]
     ll_info = probe(job.livelox_file)
-    font = bold_font = None
-    if has_filter("drawtext"):
-        font, bold_font = find_font(), find_font(bold=True)
+    font = find_font() if has_filter("drawtext") else None
 
     encoder = choose_encoder(job.encoder)
     hwaccel = choose_hwaccel(infos[0])
@@ -389,6 +468,7 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
     whole = max(0.1, sum(lengths))
     tmp = tempfile.mkdtemp(prefix="olvm_kort_")
     try:
+        layer = write_layer_files(tmp, ll_info)
         for n_try, (enc, accel) in enumerate(attempts):
             last_try = n_try == len(attempts) - 1
             parts: List[str] = []
@@ -397,7 +477,7 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
             for i in range(len(job.clips)):
                 part = os.path.join(tmp, f"bit_{i + 1:02d}.mp4")
                 a, b = done / whole, (done + lengths[i]) / whole
-                plan = build_clip_plan(job, i, infos, ll_info, enc, part, font, bold_font,
+                plan = build_clip_plan(job, i, infos, ll_info, enc, part, font, layer,
                                        accel, a, b)
                 if log:
                     log("Kommando: " + " ".join(plan.cmd))
