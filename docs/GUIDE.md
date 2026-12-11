@@ -203,6 +203,7 @@ Du kan alltid klicka på **Tillbaka** och ändra.
       på en bärbar dator, för då somnar den ändå. Har datorn sovit en stund fortsätter videon
       där den var när datorn vaknar, och programmet skriver hur länge den sov.
    4. När videon är klar, klicka på **Titta på videon** eller **Öppna mappen**.
+      Under knapparna finns **Kapitel till YouTube**, se **Kapitel till YouTube** nedan.
    Med pulsfil visas hela loppets pulskurva i det svarta fältet under headcam-bilden. Den stora
    siffran till vänster är pulsen just då, och det röda hjärtat på kurvan slår i samma takt
    som ditt hjärta.
@@ -223,6 +224,26 @@ Du kan alltid klicka på **Tillbaka** och ändra.
    *Karta och GPS-spår: Livelox (livelox.com). Tävling: [namn], arrangör: [klubb].*
 9. Om din YouTube-kanal tjänar pengar, fråga Livelox först. Ange gärna också tävlingen och
    arrangören, som äger kartan.
+
+### Kapitel till YouTube
+
+När videon är klar (Full HD eller 4K) gör programmet en text med ett kapitel för varje
+kontroll. Klistrar du in den i beskrivningen på YouTube kan tittarna hoppa direkt till en
+kontroll. Varje kapitel börjar 5 sekunder innan du når kontrollen. Tiderna kommer från dina
+sträcktider från Livelox, så du måste ha klistrat in dem och valt dig själv.
+
+1. Har du inte klistrat in sträcktiderna, klicka på **Klistra in sträcktider…** i rutan
+   **Kapitel till YouTube**. Klistra in tabellen från Livelox (se **Visa placeringen under
+   loppet**), välj ditt namn under **Vem är du?** och klicka på **Klar**. Videon ändras inte.
+2. Klicka på **Kopiera kapitlen**.
+3. Ladda upp videon på YouTube och klistra in texten i **Beskrivning** (Ctrl + V).
+4. Spara videon på YouTube. Kapitlen syns som delar i tidslinjen under videon.
+
+Texten sparas också i en fil bredvid videon, med **_kapitel** på slutet (till exempel
+`OL-video_kapitel.txt`). YouTube vill att första kapitlet börjar på 0:00, att det finns minst
+tre kapitel och att varje kapitel är minst 10 sekunder långt. Ligger två kontroller närmare än
+10 sekunder blir de ett kapitel, till exempel **Kontroll 3 och 4**. Saknar du en stämpling
+hoppas den kontrollen över.
 
 ### Kort video för mobilen (Reels)
 

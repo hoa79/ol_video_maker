@@ -16,6 +16,7 @@ Allt görs här med Pythons standardbibliotek; inget skickas någonstans.
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
@@ -109,3 +110,9 @@ def text(chapters: Sequence[Chapter], credit: Optional[str] = None) -> str:
     if credit:
         lines += ["", credit]
     return "\n".join(lines) + "\n"
+
+
+def chapters_path(video: str) -> str:
+    """OL-video.mp4 -> OL-video_kapitel.txt (bredvid videon)."""
+    base, _ = os.path.splitext(video)
+    return base + "_kapitel.txt"

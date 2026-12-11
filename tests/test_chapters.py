@@ -73,3 +73,53 @@ class MakeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StateTest(unittest.TestCase):
+    """Fönstrets läge: kapitlen för den skapade videon och textfilen bredvid den."""
+
+    def setUp(self):
+        import os
+        import tempfile
+        from types import SimpleNamespace
+        from ol_video_maker.webapp import Dialogs, State
+        self.dir = tempfile.mkdtemp()
+        self.old = os.environ.get("OLVM_DATA_DIR")
+        os.environ["OLVM_DATA_DIR"] = self.dir
+        st = State(Dialogs())
+        st.hc_tl = SimpleNamespace(clips=[SimpleNamespace(path="hc.mp4")], duration=3000.0)
+        st.ll_tl = SimpleNamespace(clips=[SimpleNamespace(path="ll.mp4")], duration=3000.0)
+        st.hc_sync, st.ll_sync = 100.0, 10.0
+        self.st = st
+
+    def tearDown(self):
+        import os
+        if self.old is None:
+            os.environ.pop("OLVM_DATA_DIR", None)
+        else:
+            os.environ["OLVM_DATA_DIR"] = self.old
+
+    def test_flow(self):
+        import os
+        from test_placing import EXEMPEL
+        st = self.st
+        self.assertIsNone(st.chapters_info())             # ingen video skapad än
+        out = os.path.join(self.dir, "OL-video.mp4")
+        # Jonte Kvist (påhittad): 9:00, 19:00, 26:00, mål 30:20. Målgången i filmen vid 30:20.
+        st.end_time = 100.0 + 1820
+        st.made = st._made_now(out)
+        self.assertEqual(st.chapters_info()["missing"], "splits")
+        st.set_splits({"text": EXEMPEL})
+        st.set_me({"name": ""})
+        self.assertEqual(st.chapters_info()["missing"], "me")
+        st.set_me({"name": "Jonte Kvist"})
+        info = st.chapters_info()
+        self.assertIsNone(info["missing"])
+        self.assertEqual(info["count"], 5)
+        self.assertTrue(info["text"].startswith(
+            "0:00 Start\n9:00 Kontroll 1\n19:00 Kontroll 2\n26:00 Kontroll 3\n30:20 Mål\n"))
+        self.assertIn("Karta och sträcktider: Livelox", info["text"])
+        self.assertEqual(info["file"], "OL-video_kapitel.txt")
+        st.save_chapters()
+        with open(os.path.join(self.dir, "OL-video_kapitel.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), info["text"])

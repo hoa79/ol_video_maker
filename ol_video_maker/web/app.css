@@ -452,3 +452,17 @@ textarea.paste::placeholder{color:#a49a80}
   .makerow{margin-top:10px}
   .makerow .big{padding:10px 50px;font-size:19px}
 }
+/* YouTube-kapitel i steg 5 (skiss A, issue #55) */
+.kapitel{flex:none}
+.kapitel[hidden],.kapbox[hidden],.steprow[hidden]{display:none}
+.kapcount{font-weight:400;color:var(--muted);font-size:13px}
+.kapbox{display:flex;gap:18px;align-items:stretch;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-top:8px}
+.kaptext{font-family:var(--mono);font-size:12.5px;line-height:1.45;border:1px solid var(--ghostBorder);border-radius:8px;padding:8px 10px;background:#fffdf6;color:#333;resize:none;height:170px;width:330px;flex:none;white-space:pre;overflow:auto;user-select:text;outline:none}
+.kapright{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;justify-content:center;font-size:14px;line-height:1.45}
+.kapright .big{width:auto;align-self:flex-start;margin:0;font-size:15px;padding:10px 22px}
+.steprow{display:flex;align-items:center;gap:8px}
+.kapsplits textarea.paste{width:100%;height:130px;margin-top:6px}
+.kapsplits .label{margin-top:14px}
+.kapsplits .mesel{width:100%;margin-top:6px}
+.kapsplits .link{display:inline-block;margin-top:6px;cursor:pointer}
+@media (max-width:900px){.kapbox{flex-direction:column}.kaptext{width:100%}}
