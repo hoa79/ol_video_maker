@@ -53,6 +53,8 @@ from .placing_video import PlacingTrack, svg_at
 from .pulse_video import PulseTrack
 from .terrain_video import TerrainTrack
 from . import short_video
+from . import chapters as chaptermod
+from .chapters import chapters_path
 from . import splits as splitmod
 from .short_video import Clip, ShortJob, render_short
 
@@ -264,6 +266,9 @@ class State:
         self.splits_text = ""
         self.splits: Optional[splitmod.Splits] = None
         self.splits_id = 0
+        # Den senast skapade videon (Full HD/4K): var den börjar och slutar i headcam-filmen,
+        # så att kapitlen räknas för just den videon även om sträcktiderna klistras in efteråt.
+        self.made: Optional[Dict[str, Any]] = None
         self.me: Optional[str] = None       # ditt namn, "" = Ingen (visa bara linjen)
         self.shown: List[str] = []          # namnen på dem som syns (utom du)
         self.consent = False                # får inte vara förifylld (juristen)
@@ -335,6 +340,7 @@ class State:
                 "terrainOn": self.terrain_track() is not None,
                 "clockOn": self.under == "clock",
                 "placing": self.placing_info(),
+                "chapters": self.chapters_info(),
                 "videoLength": self.video_length(), "leadIn": LEAD_IN, "afterFinish": AFTER_FINISH,
                 "previewSeconds": PREVIEW_SECONDS,
                 "output": self.output, "quality": self.quality,
@@ -441,6 +447,45 @@ class State:
             return None
         return ClockTrack(race_start=self.hc_sync, finish=self.end_time,
                           official=self.official_time())
+
+    # --- YouTube-kapitel (ett per kontroll, issue #55) ---
+    def _made_now(self, output: str) -> Dict[str, Any]:
+        return {"output": output, "race_start": self.hc_sync, "race_end": self.end_time,
+                "video_start": max(0.0, (self.hc_sync or 0.0) - LEAD_IN),
+                "video_length": self.video_length()}
+
+    def chapters_info(self) -> Optional[Dict[str, Any]]:
+        """Kapitlen för den senast skapade videon. missing säger vad som saknas:
+        "splits" (inga sträcktider), "me" (vem är du?), "few" (för få/korta kapitel)."""
+        m = self.made
+        if m is None:
+            return None
+        me = self._index(self.me)
+        if self.splits is None:
+            return {"missing": "splits", "text": "", "count": 0}
+        if me is None or not self.splits.runners[me].selectable:
+            return {"missing": "me", "text": "", "count": 0}
+        ch = chaptermod.make(self.splits.runners[me].splits, m["race_start"], m["race_end"],
+                             self.official_time(), m["video_start"], m["video_length"])
+        if not ch:
+            return {"missing": "few", "text": "", "count": 0}
+        return {"missing": None, "text": chaptermod.text(ch, PLACING_CREDIT), "count": len(ch),
+                "file": os.path.basename(chapters_path(m["output"]))}
+
+    def save_chapters(self, _body=None) -> Dict[str, Any]:
+        """Spara kapitlen som en textfil bredvid videon (görs när videon är klar och när man
+        trycker på Kopiera kapitlen)."""
+        with self.lock:
+            info = self.chapters_info()
+            out = self.made["output"] if self.made else None
+        if not info or info["missing"] or not out:
+            return {}
+        try:
+            with open(chapters_path(out), "w", encoding="utf-8") as f:
+                f.write(info["text"])
+        except OSError:
+            pass   # texten går ändå att kopiera
+        return {}
 
     def _race_lengths(self) -> Tuple[Optional[float], Optional[float]]:
         """Loppets längd i headcam-filmen och i Livelox-inspelningen, när start och målgång
@@ -842,10 +887,12 @@ class State:
             est = self.estimate(mode)
             speed_key = self._speed_key(mode)
             length = self.video_length()
+            made = self._made_now(out)
         q = "4K" if job.scale == 2 else "Full HD"
         extra = f" Beräknad tid: {fmt_estimate(est)}." if est else ""
         self._start_render("make", job, f"Skapar videon i {q}…{extra}", open_when_done=False,
-                           speed_key=speed_key, length=length, mode=mode, estimate=est)
+                           speed_key=speed_key, length=length, mode=mode, estimate=est,
+                           made=made)
         return {}
 
     # --- kort video för mobilen (Reels, ett av valen i steg 5) ---
@@ -971,7 +1018,8 @@ class State:
     def _start_render(self, kind: str, job: Job, text: str, open_when_done: bool,
                       speed_key: Optional[str] = None, length: float = 0.0,
                       mode: Optional[str] = None, estimate: Optional[float] = None,
-                      runner: Callable[..., str] = render) -> None:
+                      runner: Callable[..., str] = render,
+                      made: Optional[Dict[str, Any]] = None) -> None:
         with self.lock:
             if self.running:
                 return
@@ -1018,7 +1066,11 @@ class State:
                 else:
                     r.update(ok=True, path=path, progress=1.0,
                              text=f"✓ Klart! Sparad som {os.path.basename(path)}")
+                    if made is not None:
+                        self.made = dict(made, output=path)
                 self.render = r
+            if path and made is not None:
+                self.save_chapters()
             elapsed = meter.awake()  # tid i viloläge ska inte göra datorn "långsammare"
             if path and speed_key and length >= MIN_LEARN_SECONDS and elapsed > 1:
                 # En riktig video är den bästa mätningen: spara den till nästa gång.
@@ -1300,7 +1352,7 @@ ACTIONS = ("pick_headcam", "pick_livelox", "load", "pick_fit", "load_fit", "remo
            "open_help", "open_output", "preview", "make", "cancel_render", "bench",
            "accept_terms", "decline_terms", "set_under", "set_splits", "set_me", "forget_me",
            "set_shown", "preset_shown", "set_consent", "short_show", "short_reset", "short_add",
-           "short_remove", "make_short")
+           "short_remove", "make_short", "save_chapters")
 # Det enda som går att göra innan villkoren är godkända (Avsluta sköts av /api/bye).
 BEFORE_TERMS = ("accept_terms", "decline_terms", "open_help")
 

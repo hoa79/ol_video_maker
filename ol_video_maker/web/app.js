@@ -259,6 +259,7 @@ function showModal(title, html, buttons) {
   $("modal").querySelector(".dialog").classList.remove("llguide");
   $("m-title").textContent = title;
   $("m-body").innerHTML = html;
+  $("m-body").classList.remove("kapsplits");
   const row = $("m-btns");
   row.innerHTML = "";
   for (const b of buttons) {
@@ -1538,6 +1539,25 @@ const CreatePage = {
     this.done = h("div", {class: "donebtns"},
       h("button", {class: "big", onclick: () => api("open_output")}, "▶ Titta på videon"),
       h("button", {class: "big second", onclick: () => api("open_output", {folder: true})}, "Öppna mappen"));
+    // YouTube-kapitel (skiss A): syns när videon är klar.
+    this.kapText = h("textarea", {class: "kaptext", readonly: true, spellcheck: "false", "aria-label": "Kapitlen"});
+    this.kapCount = h("span", {class: "kapcount"});
+    this.copyBtn = h("button", {class: "big", onclick: () => this.copyChapters()}, "📋 Kopiera kapitlen");
+    this.kapFile = h("div", {class: "small"});
+    this.kapReady = h("div", {class: "kapbox"}, this.kapText, h("div", {class: "kapright"},
+      h("div", {}, "Varje kapitel börjar 5 sekunder innan du når kontrollen. Tiderna kommer från dina sträcktider."),
+      h("div", {class: "steprow"}, this.nCopy = num(5), this.copyBtn),
+      h("div", {class: "steprow"}, this.nPaste = num(6), h("span", {}, "Klistra in texten i ", h("b", {}, "Beskrivning"), " när du laddar upp videon på YouTube.")),
+      this.kapFile));
+    this.kapWhy = h("div");
+    this.kapPasteBtn = h("button", {class: "ghost lg", onclick: () => ChapterSplits.open()}, "Klistra in sträcktider…");
+    this.kapMissing = h("div", {class: "kapbox"}, h("div", {class: "kapright"}, this.kapWhy,
+      this.kapPasteRow = h("div", {class: "steprow"}, this.nKapPaste = num(5), this.kapPasteBtn),
+      h("div", {class: "small"}, "Det ändrar inte videon du redan har gjort.")));
+    this.kap = h("div", {class: "kapitel"},
+      h("div", {class: "label"}, this.nKap = num(4), "Kapitel till YouTube", this.kapCount),
+      this.kapReady, this.kapMissing);
+    this.copied = false;
     root.append(this.sum,
       h("div", {class: "label"}, this.n1 = num(1), "Välj sorts video"),
       h("div", {class: "choices"}, this.choices.map((c) => c.el)),
@@ -1546,8 +1566,24 @@ const CreatePage = {
       h("div", {class: "saverow"}, this.path,
         h("button", {class: "ghost lg", onclick: () => api("pick_output", {short: S.quality === 3})}, "Ändra…")),
       h("div", {class: "makerow"}, this.nMake = num(3), this.makeBtn),
-      this.panel.el, this.done);
+      this.panel.el, this.done, this.kap);
     this.phoneKey = null;
+  },
+  async copyChapters() {
+    const text = this.kapText.value;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      // Reserv om urklippet inte går att nå direkt: markera texten och kopiera.
+      this.kapText.focus(); this.kapText.select();
+      document.execCommand("copy");
+    }
+    api("save_chapters");
+    this.copied = true;
+    this.copyBtn.textContent = "✓ Kopierat!";
+    clearTimeout(this._ct);
+    this._ct = setTimeout(() => { this.copyBtn.textContent = "📋 Kopiera kapitlen"; }, 3000);
+    this.update();
   },
   show() { api("bench"); api("short_show"); },
   update() {
@@ -1614,6 +1650,36 @@ const CreatePage = {
     this.makeBtn.className = finished ? "big second" : "big";
     this.done.hidden = !finished;
     for (const n of [this.n1, this.nBits, this.nSave, this.nMake]) setDone(n, finished);
+    // Kapitel till YouTube: bara för hela loppet (Full HD eller 4K), när videon är klar.
+    const kap = S.chapters;
+    const wasHidden = this.kap.hidden;
+    this.kap.hidden = !(finished && !reels && kap);
+    // Precis när videon blev klar: rulla så att kapitlen syns (de hamnar längst ned).
+    if (wasHidden && !this.kap.hidden && this._kapSeq !== S.render.seq) {
+      this._kapSeq = S.render.seq;
+      requestAnimationFrame(() => this.kap.scrollIntoView({block: "nearest", behavior: "smooth"}));
+    }
+    if (!this.kap.hidden) {
+      const ready = !kap.missing;
+      this.kapReady.hidden = !ready;
+      this.kapMissing.hidden = ready;
+      this.kapCount.textContent = ready ? ` · ${kap.count} kapitel, ett per kontroll` : "";
+      if (ready) {
+        if (this.kapText.value !== kap.text) this.kapText.value = kap.text;
+        this.kapFile.textContent = `Texten finns också i filen ${kap.file} bredvid videon.`;
+      } else if (kap.missing === "few") {
+        this.kapWhy.textContent = "Loppet blir för kort för kapitel. YouTube vill ha minst tre kapitel som är minst 10 sekunder långa.";
+      } else {
+        this.kapWhy.textContent = kap.missing === "me"
+          ? "Vill du ha ett kapitel för varje kontroll på YouTube? Välj vem du är i sträcktiderna."
+          : "Vill du ha ett kapitel för varje kontroll på YouTube? Då behöver programmet dina sträcktider från Livelox.";
+        this.kapPasteBtn.textContent = kap.missing === "me" ? "Välj vem du är…" : "Klistra in sträcktider…";
+      }
+      this.kapPasteRow.hidden = kap.missing === "few";
+      setDone(this.nKap, ready);
+      setDone(this.nCopy, ready && this.copied);
+      setDone(this.nPaste, false);
+    }
     this.panel.update();
     // Förloppet och "✓ Klart" från en annan sorts video döljs när man byter sort.
     if (!S.running && !sameKind) this.panel.el.hidden = true;
@@ -1627,6 +1693,53 @@ const CreatePage = {
     if (S.render.kind === "make") return "Videon är klar! Vill du också ha en kort video för mobilen? Välj <b>Reels för mobilen</b> och tryck på <b>Skapa videon</b> igen.";
     if (S.render.kind === "short") return "Den korta videon är klar! Skicka den till mobilen och ladda upp den.";
     return null;
+  },
+};
+
+// Sträcktider till kapitlen, när man inte har valt Placering under videon. Samma inklistring
+// och "Vem är du?" som på placeringssidan, i en ruta ovanpå steg 5.
+const ChapterSplits = {
+  open() {
+    showModal("Sträcktider för kapitlen", "", [{text: "Klar", primary: true}]);
+    const body = $("m-body");
+    const send = () => { clearTimeout(this._tt); this._tt = setTimeout(() => api("set_splits", {text: this.ta.value}), 250); };
+    this.ta = h("textarea", {class: "paste", spellcheck: "false", placeholder: "Klistra in här\n(Ctrl + V)", oninput: send});
+    this.ok = h("div", {class: "okline"});
+    this.sel = h("select", {class: "mesel", onchange: () => api("set_me", {name: this.sel.value})});
+    this.n1 = num(1); this.n2 = num(2);
+    body.append(
+      h("p", {}, "Programmet tar tiderna vid varje kontroll från sträcktiderna. De sparas bara här på din dator."),
+      h("div", {class: "label"}, this.n1, "Klistra in sträcktiderna från Livelox"),
+      this.ta, this.ok,
+      h("a", {class: "link", onclick: () => { hideModal(); splitsHelp(); }}, "Hur kopierar jag sträcktiderna från Livelox?"),
+      h("div", {class: "label"}, this.n2, "Vem är du?"), this.sel);
+    body.classList.add("kapsplits");
+    this._key = null;
+    this.update();
+  },
+  update() {
+    if (!this.ta || !this.ta.isConnected) return;
+    const pl = S.placing || {runners: [], text: ""};
+    if (document.activeElement !== this.ta && this.ta.value !== pl.text) this.ta.value = pl.text;
+    this.ta.classList.toggle("empty", !this.ta.value);
+    const has = pl.runners.length > 0;
+    this.ok.className = "okline" + (has || !this.ta.value.trim() ? "" : " err");
+    this.ok.textContent = has ? `✓ ${pl.summary.runners} löpare och ${pl.summary.controls} kontroller hittade`
+      : (this.ta.value.trim() ? "⚠ Hittade inga sträcktider. Kopiera hela tabellen i Livelox, med rubrikerna." : "");
+    this.ok.hidden = !this.ok.textContent;
+    this.sel.disabled = !has;
+    const key = `${pl.id}|${pl.me}`;
+    if (this._key !== key) {
+      this._key = key;
+      this.sel.innerHTML = "";
+      this.sel.append(h("option", {value: "", disabled: true, selected: !pl.me}, "Välj ditt namn"));
+      pl.runners.forEach((r) => {
+        if (!r.selectable) return;
+        this.sel.append(h("option", {value: r.name, selected: r.name === pl.me},
+          `${r.place ? r.place + "  " : ""}${r.name}${r.club ? " · " + r.club : ""}`));
+      });
+    }
+    setDone(this.n1, has); setDone(this.n2, has && !!pl.me);
   },
 };
 
@@ -1768,6 +1881,7 @@ function refresh() {
   $("warn").textContent = S.toolsError ? "⚠ " + S.toolsError : "";
   page.update();
   ShortPicker.update();
+  ChapterSplits.update();
   const reason = page.ready();
   const last = current === PAGES.length - 1;
   $("back").disabled = current === 0 || S.running;
