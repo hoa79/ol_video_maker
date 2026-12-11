@@ -1,4 +1,34 @@
-## Nyheter i den här versionen
+## Nyheter i version 1.0
+
+Det här är den första färdiga versionen av OL Video Maker. Tidigare versioner var
+betaversioner (provversioner).
+
+
+1. **Spela in Livelox snabbare:** du kan spela in Livelox i 4x fart, så går inspelningen
+   fyra gånger fortare. I steg 1 väljer du vilken hastighet du spelade in i (programmet
+   gissar själv) och programmet saktar ner kartan till rätt tid i videon.
+2. **Kapitel till YouTube:** när videon är klar gör programmet ett kapitel för varje
+   kontroll. Tryck på **Kopiera kapitlen** och klistra in texten i beskrivningen på
+   YouTube, så kan tittarna hoppa direkt till en kontroll. Texten sparas också som en fil
+   bredvid videon.
+3. **Ny Reels-video:** i den korta videon fyller headcam-filmen hela bilden. Livelox-kartan
+   ligger genomskinlig uppe till höger, och det du valt under videon (till exempel puls
+   eller klocka) ligger nertill ovanpå filmen.
+4. **Sträckornas längd:** placeringslinjen visar längden i meter även för sträckor över
+   1 km.
+5. **Småfel rättade** i pulszonen, Reels-videon och steg 5. **Skapa videon** är grå tills
+   du valt var videon ska sparas, och en rad säger var du väljer det.
+
+## Från v0.9.0-beta
+
+1. **Pulszon:** pulsbandet visar vilken pulszon du är i, med färg och en skylt bredvid
+   siffran.
+2. **Klockan under videon:** klockan är nu ett val under videon (**Klocka**), i stället för
+   ett fält ovanför filmen. Då blir headcam-filmen inte mindre.
+3. **Höjd och fart:** den lilla löparen springer med benen framåt och är mindre.
+4. **Säkrare paket:** nyare ffmpeg och Python, och byggverktygen kontrolleras automatiskt.
+
+## Från v0.8.0-beta
 
 1. **Alla videoval i steg 5:** i steg 5 väljer du **Full HD**, **4K** eller **Reels för
    mobilen** och trycker på **Skapa videon**. Det finns inget steg 6 längre. Vill du ändra
