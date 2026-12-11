@@ -121,6 +121,16 @@ class ParseTest(unittest.TestCase):
         text = EXEMPEL.replace("\t100 m\t", "\t\t")   # sista sträckan till mål saknas
         self.assertEqual(S.parse(text).lengths, [500, 300, 200, 1000 / 3])
 
+    def test_unreasonable_lengths_are_ignored(self):
+        for cell in ("0 m", "100 001 m", "101 km", "1e400 km", "9" * 30 + " m"):
+            self.assertIsNone(S.parse_length(cell), cell)
+        self.assertEqual(S.parse_length("100 000 m"), 100000)
+
+    def test_long_cells_are_not_lengths(self):
+        self.assertIsNone(S.parse_length("1" + " 1" * 40 + "x m"))
+        self.assertIsNone(S.parse_length("1 " * 20 + "m"))
+        self.assertEqual(S.parse_length("1 020 m"), 1020)
+
     def test_positions_follow_lengths(self):
         # Kontrollernas lägen på linjen följer metrarna: 500/1100, 800/1100, 1000/1100.
         sp = S.parse(EXEMPEL)

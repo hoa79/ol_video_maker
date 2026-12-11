@@ -15,6 +15,7 @@ Programmet hämtar aldrig något från Livelox: användaren kopierar tabellen sj
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -28,6 +29,8 @@ STATUSES = {"mp", "dns", "dnf", "dsq", "dq", "ot", "ej start", "utg", "felst", "
             "ejs", "ej st"}
 NOT_STARTED = {"dns", "ej start", "ejs", "ej st"}
 TREND_LIMIT = 3          # så många placeringar på en sträcka räknas som snabb/trött
+MAX_LENGTH_CELL = 32     # längre celler är inte en sträcklängd (och tolkas inte alls)
+MAX_LENGTH_M = 100_000   # 100 km: längre sträckor finns inte
 MAX_SHOWN = 8            # högst så många löpare i videon (fler blir en klump på linjen)
 
 
@@ -41,19 +44,26 @@ def parse_seconds(text: str) -> Optional[int]:
 
 
 def parse_length(text: str) -> Optional[float]:
-    """Sträckans längd i meter, eller None om cellen inte är en längd."""
-    m = _LENGTH.match((text or "").strip())
+    """Sträckans längd i meter, eller None om cellen inte är en längd. Långa celler och
+    orimliga längder (inte ändliga, 0 eller över 100 km) räknas inte som längder."""
+    s = (text or "").strip()
+    if len(s) > MAX_LENGTH_CELL:
+        return None
+    m = _LENGTH.match(s)
     if not m:
         return None
     num, unit = m.group(1), m.group(2).lower()
     if unit == "m":
         digits = re.sub(r"\D", "", num)       # mellanslag, punkt och komma är tusental
-        return float(digits) if digits else None
-    num = re.sub(r"[\s']", "", num).replace(",", ".")
-    try:
-        return float(num) * 1000
-    except ValueError:
+        value = float(digits) if digits else None
+    else:
+        try:
+            value = float(re.sub(r"[\s']", "", num).replace(",", ".")) * 1000
+        except ValueError:
+            value = None
+    if value is None or not math.isfinite(value) or not 0 < value <= MAX_LENGTH_M:
         return None
+    return value
 
 
 def _length_row(cells: Sequence[str]) -> List[Optional[float]]:
