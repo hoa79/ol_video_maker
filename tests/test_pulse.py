@@ -217,12 +217,47 @@ class PulsePlan(unittest.TestCase):
             cmds = read(os.path.join(tmp, "puls_kommandon.txt"), "r")
             # Vila (75) i början, sedan löpning (155) i zon 5.
             self.assertIn("VILA", fg)
-            self.assertIn("text=ZON\u00a05\\:boxcolor=0xe8434f", cmds)
+            self.assertIn("crop@pzc y", cmds)         # rundad skylt i zonens färg
+            self.assertIn("text=ZON\u00a05", cmds)
             self.assertIn("text=Maximal", cmds)
             # Pulsen fladdrar ±2 runt 155: skylten byts bara en gång till zon 5.
             self.assertEqual(cmds.count("ZON\u00a05"), 1)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_no_chip_before_first_pulse(self):
+        """#48: ingen "VILA"-skylt innan klockan har gett ett första pulsvärde."""
+        hc = [MediaInfo("GH010001.MP4", 600.0, 1920, 1080, True)]
+        ll = MediaInfo("livelox.mp4", 600.0, 1280, 720, False)
+        times, bpm = map(list, zip(*race(1800, 300)))
+        hr = HeartRate(times, bpm, zones=[100, 120, 130, 140, 150, 190], zone_source="klockan")
+        tmp = tempfile.mkdtemp(prefix="olvm_test_")
+        try:
+            # Klockan startar 20 s in i videon.
+            job = Job(["GH010001.MP4"], "livelox.mp4", "ut.mp4", headcam_sync=0, livelox_sync=0,
+                      end_time=500, pulse=PulseTrack(hr, offset=T0 - 20))
+            plan = build_plan(job, hc, ll, "libx264", font="/f.ttf", tmpdir=tmp)
+            fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+            self.assertIn("overlay@pzchip=x=180:y=-1000", fg)
+            self.assertNotIn("VILA", fg)
+            cmds = read(os.path.join(tmp, "puls_kommandon.txt"), "r")
+            first = next(ln for ln in cmds.splitlines() if "pzchip" in ln)
+            self.assertTrue(float(first.split()[0]) >= 20.0, first)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_curve_and_chip_share_zones(self):
+        """#48: kurvans färg och skylten byter zon vid samma tid (samma fördröjning)."""
+        from ol_video_maker.pulse_video import ZONE_STEP, zone_series
+        # Pulsen stiger 1 slag/s från 95 till 160.
+        hr = HeartRate([T0 + s for s in range(66)], [95 + s for s in range(66)],
+                       zones=[100, 120, 130, 140, 150, 190], zone_source="klockan")
+        zs = zone_series(hr, 0.0, T0, 130)
+        # Zon 5 börjar när pulsen är över 150 + 1 (fördröjningen), inte vid 150.
+        i5 = zs.index(5)
+        self.assertAlmostEqual(i5 * ZONE_STEP, 56.5)
+        self.assertEqual(zs[0], 0)
+        self.assertIsNone(zone_series(hr, 0.0, T0 - 5, 4)[0])
 
 
 @unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")

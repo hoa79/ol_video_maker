@@ -698,7 +698,8 @@ const FilesPage = {
     }
     p.remove.hidden = !hr;
     setDone(p.num, (S.under === "pulse" && hr && hr.hasPulse) || (S.under === "terrain" && ter) ||
-      (S.under === "placing" && pl && pl.runners.length) || S.under === "clock");
+      (S.under === "placing" && pl && pl.runners.length) || S.under === "clock" ||
+      S.under === "none");   // Ingenting är också ett färdigt val (#39)
   },
 };
 
@@ -1173,7 +1174,7 @@ const PreviewPage = {
     this.frame = h("div", {class: "frame"}, this.hcImg, this.llImg, this.band, this.llMsg, this.credit);
     this.stage = h("div", {class: "stage"}, this.frame);
     this.range = h("input", {type: "range", min: 0, max: 1, step: "any", oninput: () => {
-      paintRange(this.range); this._schedule(); setDone(this.n1, true); }});
+      paintRange(this.range); this._schedule(); this.moved = true; this.movedKey = this._key; setDone(this.n1, true); }});
     this.time = h("span", {class: "time"});
     this.sync = h("span", {class: "small", style: "margin:0"});
     const nudge = (label, dt) => h("button", {class: "ghost", onclick: () => api("nudge", {dt}).then(() => this.refresh())}, label);
@@ -1232,6 +1233,8 @@ const PreviewPage = {
     this.prevBtn.disabled = busy;
     this.panel.update();
     setDone(this.n2, S.render.kind === "preview" && S.render.ok === true);
+    // Bocken vid reglaget står kvar när sidan byggs om (#39), tills starten eller målet ändras.
+    setDone(this.n1, this.moved && this._key === this.movedKey);
     this.layout();
     const pk = `${S.flip}|${S.pulse}|${S.placingOn}|${S.terrainOn}|${S.clockOn}|${S.llSync}`;
     if (this._pk !== pk) { this._pk = pk; this.refresh(); }
@@ -1314,9 +1317,10 @@ const PreviewPage = {
     const zNow = zb && v !== null ? zoneOf(v) : null, numCol = zNow === null ? (zb ? ZONE_COLORS[0] : "#ff5a6a") : ZONE_COLORS[zNow];
     out += `<text x="${30 * k}" y="${gy0 + 52 * k}" style="fill:${numCol};font-weight:700;font-size:${Math.max(10, 60 * k)}px">${v === null ? "–" : Math.round(v)}</text>`;
     if (zNow !== null) {
-      const fs = Math.max(7, 26 * k), cw = ZONE_CHIPS[zNow].length * fs * 0.72 + 20 * k;
-      out += `<rect x="${180 * k}" y="${gy0 + 2 * k}" width="${cw}" height="${fs + 20 * k}" fill="${numCol}"/>`;
-      out += `<text x="${190 * k}" y="${gy0 + 12 * k + fs * 0.9}" style="fill:#141414;font-weight:700;font-size:${fs}px">${ZONE_CHIPS[zNow]}</text>`;
+      // Skylten som i videon (pulse_video.CHIP_*): 104 × 46 med rundade hörn, texten i mitten.
+      const fs = Math.max(7, 26 * k);
+      out += `<rect x="${180 * k}" y="${gy0 + 2 * k}" width="${104 * k}" height="${46 * k}" rx="${10 * k}" fill="${numCol}"/>`;
+      out += `<text x="${232 * k}" y="${gy0 + 25 * k}" text-anchor="middle" dominant-baseline="central" style="fill:#141414;font-weight:700;font-size:${fs}px">${ZONE_CHIPS[zNow]}</text>`;
       out += `<text x="${182 * k}" y="${gy0 + 82 * k}" style="fill:${numCol};font-size:${Math.max(7, 21 * k)}px">${ZONE_NAMES[zNow]}</text>`;
     }
     out += `<text x="${32 * k}" y="${gy0 + 94 * k}" style="fill:#fff;font-size:${Math.max(8, 22 * k)}px">slag/min</text>`;
@@ -1448,8 +1452,9 @@ function makePhone() {
   llImg.addEventListener("load", () => { llBg.src = llImg.src; });
   const lbl = h("span", {class: "plbl"}), bar = h("i");
   const el = h("div", {class: "phone"},
-    h("div", {class: "phc"}, hcImg, lbl), h("div", {class: "pll"}, llBg, llImg, h("span", {class: "pcred"}, "Karta: Livelox")),
-    h("div", {class: "pbot"}, h("div", {class: "pbar"}, bar)));
+    h("div", {class: "phc"}, hcImg, lbl), h("div", {class: "pll"}, llBg, llImg),
+    // Källan står i det mörka bandet, som i videon (den täcker aldrig kartan).
+    h("div", {class: "pbot"}, h("span", {class: "pcred"}, "Karta: Livelox"), h("div", {class: "pbar"}, bar)));
   const hcL = new FrameLoader(hcImg, "hc"), llL = new FrameLoader(llImg, "ll");
   return {el, draw(t) {
     if (!S || !S.hc || !el.isConnected) return;
@@ -1563,7 +1568,10 @@ const CreatePage = {
       c.el.className = "choice fmt" + (S.quality === c.q ? " on" : "");
       c.el.disabled = S.running;
       const est = c.q === 3 ? sh.estimate : S.estimates[c.q === 1 ? "1" : (fast ? "2f" : "2")];
-      c.sub.innerHTML = esc(c.text) + "<br>" + (est ? `tar ${fmtEstimate(est)}` : (S.benchRunning ? "beräknar tid…" : "&nbsp;"));
+      // Raden bryts bara vid "·", aldrig mitt i "hela loppet" eller "ca 2 min" (#31).
+      const nb = (t) => `<span class="nw">${esc(t)}</span>`;
+      c.sub.innerHTML = c.text.split(" · ").map(nb).join(" · ") + "<br>" +
+        (est ? nb(`tar ${fmtEstimate(est)}`) : (S.benchRunning ? "beräknar tid…" : "&nbsp;"));
     }
     this.more.hidden = !(S.quality === 2 && S.canFast);
     this.moreLink.textContent = this.moreOpen ? "Färre val ▴" : "Fler val för 4K ▸";
@@ -1572,8 +1580,10 @@ const CreatePage = {
     this.fastBox.disabled = S.running;
     this.fastTitle.textContent = `Snabbare (${S.fpsFast || 30} bilder per sekund)`;
     const e2 = S.estimates["2"], e2f = S.estimates["2f"];
+    // Jämför bara när tiderna skiljer sig (annars "under 1 minut i stället för under 1 minut", #37).
+    const t2f = e2f !== null ? fmtEstimate(e2f) : null, t2 = e2 !== null ? fmtEstimate(e2).replace(/^ca /, "") : null;
     this.fastText.textContent = "Rörelserna blir lite mindre mjuka och filen mindre." +
-      (e2 !== null && e2f !== null ? ` Tar ${fmtEstimate(e2f)} i stället för ${fmtEstimate(e2).replace(/^ca /, "")}.` : "");
+      (t2f && t2 && t2f.replace(/^ca /, "") !== t2 ? ` Tar ${t2f} i stället för ${t2}.` : "");
     // Reels: steget "Bitar" kommer in som nummer 2, och de andra flyttar ett steg.
     this.bits.hidden = !reels;
     this.nSave.textContent = reels ? 3 : 2;
@@ -1594,17 +1604,26 @@ const CreatePage = {
     }
     const out = reels ? sh.output : S.output;
     if (document.activeElement !== this.path) this.path.value = out;
-    this.makeBtn.disabled = S.running || (reels && !sh.clips.length);
+    // Utan sökväg vet man inte var videon hamnar: knappen är grå tills den är vald.
+    this.makeBtn.disabled = S.running || (reels && !sh.clips.length) || !(out || "").trim();
     // Klar gäller bara den sorts video som är vald nu (byter man sort börjar man om).
-    const finished = S.render.kind === (reels ? "short" : "make") && S.render.ok === true && !S.running;
+    // Klar gäller bara den sorts video som är vald nu (Full HD, 4K eller Reels, #31).
+    const sameKind = S.render.kind === (reels ? "short" : "make") && S.render.quality === S.quality;
+    const finished = sameKind && S.render.ok === true && !S.running;
     // När videon är klar är "Titta på videon" huvudknappen och Skapa videon tonas ner.
     this.makeBtn.className = finished ? "big second" : "big";
     this.done.hidden = !finished;
     for (const n of [this.n1, this.nBits, this.nSave, this.nMake]) setDone(n, finished);
     this.panel.update();
+    // Förloppet och "✓ Klart" från en annan sorts video döljs när man byter sort.
+    if (!S.running && !sameKind) this.panel.el.hidden = true;
   },
   hint() {
-    if (S.render.ok !== true || S.running) return null;
+    if (S.running) return S.render.kind === "short" ? "Den korta videon skapas. Vänta tills den är klar."
+      : "Videon skapas. Vänta tills den är klar.";
+    if (!((S.quality === 3 ? S.short.output : S.output) || "").trim())
+      return "Välj var videon ska sparas. Tryck på <b>Ändra…</b>";
+    if (S.render.ok !== true || S.render.quality !== S.quality) return null;
     if (S.render.kind === "make") return "Videon är klar! Vill du också ha en kort video för mobilen? Välj <b>Reels för mobilen</b> och tryck på <b>Skapa videon</b> igen.";
     if (S.render.kind === "short") return "Den korta videon är klar! Skicka den till mobilen och ladda upp den.";
     return null;
@@ -1693,7 +1712,7 @@ const ShortPicker = {
       this.list.innerHTML = "";
       if (!cl.length) this.list.append(h("p", {class: "small"}, "Inga bitar än. Bläddra i filmen och tryck på Ta med den här biten."));
       cl.forEach((c, i) => this.list.append(h("div", {class: "cl"},
-        h("span", {class: "t"}, c.name === "Start" ? "0:00" : fmtRace(Math.max(0, Math.round(c.race + c.length / 2)))),
+        h("span", {class: "t"}, c.name === "Start" ? "0:00" : fmtRace(Math.max(0, Math.round(c.raceMid)))),
         h("span", {class: "n"}, c.name || "Bit ur loppet"),
         h("button", {class: "x", title: "Titta på biten", onclick: () => this.v.seek(c.start + 0.1)}, "▶ Titta"),
         h("button", {class: "x", title: "Ta bort biten", disabled: S.running, onclick: () => api("short_remove", {i})}, "✕"))));
