@@ -1172,7 +1172,14 @@ const PreviewPage = {
     this.credit = h("div", {class: "credit"}, "Karta: Livelox");
     this.llMsg = h("div", {class: "llmsg"});
     this.band = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    this.frame = h("div", {class: "frame"}, this.hcImg, this.llImg, this.band, this.llMsg, this.credit);
+    // Rutan runt puls, placering m.m. (#29): dra för att flytta, dra i kanter och hörn för
+    // att ändra storlek. Stödlinjerna syns när rutan fastnar mot en kant.
+    this.boxEl = h("div", {class: "visbox", title: "Dra för att flytta. Dra i ett hörn för att ändra storlek."},
+      ...["nw", "ne", "sw", "se", "e", "s"].map((d) => h("i", {"data-d": d})));
+    this.guideX = h("div", {class: "vguide x"}); this.guideY = h("div", {class: "vguide y"});
+    this.guideX.hidden = this.guideY.hidden = true;
+    this.frame = h("div", {class: "frame"}, this.hcImg, this.llImg, this.band, this.llMsg, this.credit,
+      this.boxEl, this.guideX, this.guideY);
     this.stage = h("div", {class: "stage"}, this.frame);
     this.range = h("input", {type: "range", min: 0, max: 1, step: "any", oninput: () => {
       paintRange(this.range); this._schedule(); this.moved = true; this.movedKey = this._key; setDone(this.n1, true); }});
@@ -1200,13 +1207,124 @@ const PreviewPage = {
         h("div", {class: "small"}, "Öppnas i din vanliga videospelare."), this.panel.el),
       h("div", {class: "box"}, h("h3", {class: "muted"}, "Kartans bredd"), this.lw,
         h("div", {class: "ends"}, h("span", {}, "Större headcam"), h("span", {}, "Större karta")),
-        this.lwTxt, h("a", {class: "textlink", onclick: () => { setRange(this.lw, 640); this._width(); }}, "Återställ")));
+        this.lwTxt, h("a", {class: "textlink", onclick: () => { setRange(this.lw, 640); this._width(); }}, "Återställ")),
+      this._visPanel());
     root.append(h("div", {class: "row grow fit"}, left, panel));
     this.hcL = new FrameLoader(this.hcImg, "hc", (m) => this._err(m));
     this.llL = new FrameLoader(this.llImg, "ll");
     this.lwMoving = 0;
     new ResizeObserver(() => { this.layout(); this._schedule(200); }).observe(this.stage);
     this._seg();
+  },
+  // --- Flyttbart fält (#29, skiss C): reglage för bredd och höjd, snabbval och Återställ ---
+  _visPanel() {
+    const slider = (label, on) => {
+      const r = h("input", {type: "range", step: 10, oninput: () => { paintRange(r); on(+r.value); }});
+      return [r, h("div", {class: "visrow"}, h("span", {}, label), r)];
+    };
+    let row1, row2;
+    [this.bwR, row1] = slider("Bredd", (w) => { const b = this.curBox(); this.setBox({...b, w, x: Math.min(b.x, 1920 - w)}); });
+    [this.bhR, row2] = slider("Höjd", (hh) => { const b = this.curBox(); this.setBox({...b, h: hh, y: Math.min(b.y, 1080 - hh)}); });
+    const m = 24;   // marginal mot videons kant
+    this.chips = h("div", {class: "vischips"},
+      ...[["bottom", "Nertill"], ["tl", "Uppe vänster"], ["tr", "Uppe höger"]].map(([k, t]) =>
+        h("button", {"data-k": k, onclick: () => {
+          if (k === "bottom") return this.setBox(null);
+          const b = this.curBox();
+          this.setBox({...b, x: k === "tl" ? m : 1920 - b.w - m, y: m});
+        }}, t)));
+    this.visTitle = h("h3", {class: "muted"});
+    this.visBox = h("div", {class: "box visbox-panel"}, this.visTitle,
+      h("p", {class: "vishint"}, h("b", {}, "Dra rutan"), " i bilden dit du vill ha den."),
+      row1, row2, this.chips);
+    this.boxEl.addEventListener("pointerdown", (e) => this._drag(e));
+    return this.visBox;
+  },
+  curBox() { return this.box() || this.defaultBox(); },
+  // Samma regler som layers.Box.clamped: inom bilden och med en bredd som går att rita.
+  clampBox(b) {
+    const L = S.boxLimits;
+    let hh = Math.max(L.minH, Math.min(L.maxH, Math.round(b.h)));
+    let w = Math.max(Math.floor(L.minSrcW * hh / L.bandH), Math.min(Math.floor(L.maxSrcW * hh / L.bandH), Math.round(b.w), 1920));
+    hh = Math.min(hh, Math.floor(w * L.bandH / L.minSrcW));
+    return {x: Math.max(0, Math.min(1920 - w, Math.round(b.x))), y: Math.max(0, Math.min(1080 - hh, Math.round(b.y))), w, h: hh};
+  },
+  setBox(b) {
+    const kind = this.kind();
+    if (!kind) return;
+    const box = b ? this.clampBox(b) : null;
+    this.localBox = {kind, box};
+    this.boxMoving = Date.now();
+    this.layout(); this._schedule(150);
+    clearTimeout(this._bt);
+    this._bt = setTimeout(() => api("set_box", {kind, box}), 150);
+  },
+  _drag(e) {
+    const g = this.geom;
+    if (!g || !this.kind()) return;
+    e.preventDefault();
+    const d = e.target.dataset.d || "move", k = g.W / 1920, b0 = {...this.curBox()};
+    const x0 = e.clientX, y0 = e.clientY, el = this.boxEl;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add("dragging");
+    // Kanter som rutan fastnar mot (Full HD-pixlar): videons kanter, kartans kant och
+    // headcam-filmens över- och underkant.
+    const hcTop = Math.round(parseFloat(this.hcImg.style.top) / k), hcH = Math.round(parseFloat(this.hcImg.style.height) / k);
+    const xs = [0, 1920, Math.round(g.hw / k)], ys = [0, 1080, hcTop, hcTop + hcH];
+    const snap = (v, list) => { for (const t of list) if (Math.abs(v - t) < 14) return t; return null; };
+    const move = (ev) => {
+      const dx = (ev.clientX - x0) / k, dy = (ev.clientY - y0) / k;
+      let b = {...b0};
+      let gx = null, gy = null;
+      if (d === "move") {
+        b.x = b0.x + dx; b.y = b0.y + dy;
+        const sl = snap(b.x, xs), sr = snap(b.x + b.w, xs), st = snap(b.y, ys), sb = snap(b.y + b.h, ys);
+        if (sl !== null) { b.x = sl; gx = sl; } else if (sr !== null) { b.x = sr - b.w; gx = sr; }
+        if (st !== null) { b.y = st; gy = st; } else if (sb !== null) { b.y = sb - b.h; gy = sb; }
+      } else {
+        if (d.includes("e")) b.w = b0.w + dx;
+        if (d.includes("w")) { b.w = b0.w - dx; b.x = b0.x + dx; }
+        if (d.includes("s")) b.h = b0.h + dy;
+        if (d.includes("n")) { b.h = b0.h - dy; b.y = b0.y + dy; }
+        // Hörnen behåller formen (bredd och höjd i samma proportion), som en bild.
+        if (d.length === 2) {
+          const f = Math.max(b.w / b0.w, b.h / b0.h);
+          b.w = b0.w * f; b.h = b0.h * f;
+          if (d.includes("w")) b.x = b0.x + b0.w - b.w;
+          if (d.includes("n")) b.y = b0.y + b0.h - b.h;
+        }
+      }
+      this.setBox(b);
+      this._guides(gx, gy);
+    };
+    const up = () => {
+      el.classList.remove("dragging");
+      el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      this._guides(null, null);
+    };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  },
+  _guides(gx, gy) {
+    const k = this.geom ? this.geom.W / 1920 : 0;
+    this.guideX.hidden = gx === null; this.guideY.hidden = gy === null;
+    if (gx !== null) this.guideX.style.left = Math.min(gx * k, this.geom.W - 2) + "px";
+    if (gy !== null) this.guideY.style.top = Math.min(gy * k, this.geom.H - 2) + "px";
+  },
+  _visUpdate() {
+    const kind = this.kind();
+    this.visBox.hidden = !kind;
+    this.boxEl.hidden = !kind;
+    if (!kind) return;
+    this.visTitle.textContent = {pulse: "Pulsen", placing: "Placeringen", terrain: "Höjd och fart", clock: "Klockan"}[kind] + " i videon";
+    const b = this.curBox(), L = S.boxLimits;
+    this.bwR.min = Math.floor(L.minSrcW * b.h / L.bandH); this.bwR.max = Math.min(1920, Math.floor(L.maxSrcW * b.h / L.bandH));
+    this.bhR.min = L.minH; this.bhR.max = Math.min(L.maxH, Math.floor(b.w * L.bandH / L.minSrcW));
+    if (document.activeElement !== this.bwR) setRange(this.bwR, b.w);
+    if (document.activeElement !== this.bhR) setRange(this.bhR, b.h);
+    const on = !this.box() ? "bottom" : b.y <= 30 && b.x <= 30 ? "tl" : b.y <= 30 && b.x + b.w >= 1890 ? "tr" : "";
+    for (const c of this.chips.children) c.classList.toggle("on", c.dataset.k === on);
   },
   _seg() { for (const b of this.seg.children) b.className = b.dataset.k === this.where ? "on" : ""; },
   _err(m) { if (!this._errShown) { this._errShown = true; showModal("Något saknas", `<p>${esc(m)}</p>`, [{text: "OK", primary: true}]); } },
@@ -1247,7 +1365,8 @@ const PreviewPage = {
     if (W * 9 > H * 16) W = H * 16 / 9; else H = W * 9 / 16;
     const x0 = (r.width - W) / 2, y0 = 0;
     const lw = W * this.width() / S.outW, hw = W - lw;
-    const hb = S.pulse || S.placingOn || S.terrainOn || S.clockOn ? H - H * 180 / 1080 : H;   // fältet under headcam, som i videon
+    // Fältet under headcam, som i videon. Är det flyttat (#29) får headcam hela höjden.
+    const hb = this.kind() && !this.box() ? H - H * 180 / 1080 : H;
     Object.assign(this.frame.style, {left: x0 + "px", top: y0 + "px", width: W + "px", height: H + "px"});
     // Headcam mitt i höjd men ovanför pulsbandet; kartan i sin kolumn till höger.
     let ih = Math.min(hb, hw * 9 / 16);
@@ -1259,11 +1378,44 @@ const PreviewPage = {
     const cfs = Math.max(6, Math.min(11, lw * 0.9 / (0.55 * ctext.length)));
     Object.assign(this.credit.style, {left: hw + lw / 2 + "px", top: H - 6 - cfs * 1.4 + "px", fontSize: cfs + "px"});
     this.geom = {W, H, hw, lw, hb};
+    if (this.kind()) {
+      const b = this.curBox(), k = W / 1920;
+      Object.assign(this.boxEl.style, {left: b.x * k + "px", top: b.y * k + "px", width: b.w * k + "px", height: b.h * k + "px"});
+    }
+    this._visUpdate();
     const fw = S.outW - this.width();
     this.lwTxt.textContent = `Karta ${this.width()} px bred. Headcam-bilden blir ${fw} × ${Math.min(1080, Math.floor(fw * 9 / 16))} i Full HD.`;
     this.drawBand();
   },
-  async drawBand() {
+  // Vad som visas under videon just nu ("pulse", "placing", "terrain", "clock") eller null.
+  kind() { return S.pulse ? "pulse" : S.placingOn ? "placing" : S.terrainOn ? "terrain" : S.clockOn ? "clock" : null; },
+  // Rutan där fältet ligger (Full HD-pixlar), eller null = under filmen som förut. Medan man
+  // drar gäller den lokala rutan, tills servern har fått den.
+  box() {
+    const k = this.kind();
+    if (!k) return null;
+    if (this.localBox && this.localBox.kind === k && Date.now() - this.boxMoving < 1500) return this.localBox.box;
+    return (S.boxes || {})[k] || null;
+  },
+  defaultBox() { return {x: 0, y: 1080 - 180, w: S.outW - this.width(), h: 180}; },
+  // Dukens bredd vid höjden 180, som layers.Box.src_w.
+  srcW(b) {
+    const L = S.boxLimits;
+    return Math.round(Math.min(L.maxSrcW, Math.max(L.minSrcW, b.w * L.bandH / b.h)) / 2) * 2;
+  },
+  drawBand() {
+    // Flyttat fält (#29): ritas som vanligt längst ner, lika brett som duken, och skalas och
+    // flyttas sedan till rutan (som i videon, se layers.py).
+    const g0 = this.geom, b = this.box();
+    if (g0 && b) {
+      const k = g0.W / 1920, s = b.h / 180;
+      this.geom = {...g0, hw: this.srcW(b) * k};
+      Object.assign(this.band.style, {transformOrigin: "0 0",
+        transform: `translate(${b.x * k}px, ${(b.y - 900 * s) * k}px) scale(${s})`});
+    } else this.band.style.transform = "";
+    try { return this._drawBand(); } finally { this.geom = g0; }
+  },
+  async _drawBand() {
     const g = this.geom, svg = this.band;
     this.credit.textContent = S.placingOn ? "Karta och sträcktider: Livelox" : "Karta: Livelox";
     if (S.placingOn && g) return this.drawPlacing();
@@ -1418,10 +1570,11 @@ const PreviewPage = {
     const g = this.geom, svg = this.band, t = +this.range.value;
     svg.setAttribute("width", g.W); svg.setAttribute("height", g.H);
     svg.setAttribute("viewBox", "0 0 1920 1080");
-    const key = `${t.toFixed(1)}|${this.width()}|${S.placing && S.placing.id}|${S.hcSync}`;
+    const b = this.box(), bw = b ? this.srcW(b) : 0;
+    const key = `${t.toFixed(1)}|${this.width()}|${bw}|${S.placing && S.placing.id}|${S.hcSync}`;
     if (this._plKey === key) return;
     this._plKey = key;
-    const r = await (await fetch(url("/api/placing_svg", {t: t.toFixed(2), lw: this.width()}))).json();
+    const r = await (await fetch(url("/api/placing_svg", {t: t.toFixed(2), lw: this.width(), bw}))).json();
     if (this._plKey === key) svg.innerHTML = `<g font-family="Segoe UI, DejaVu Sans, sans-serif">${r.svg || ""}</g>`;
   },
   _schedule(ms = 60) { clearTimeout(this._job); this._job = setTimeout(() => this.refresh(), ms); },

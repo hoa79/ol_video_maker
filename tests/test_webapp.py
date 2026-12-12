@@ -115,6 +115,14 @@ class WebAppTest(unittest.TestCase):
         self.assertIsNone(r["state"]["endTime"])
         s = self.post("set_width", {"width": 707})["state"]
         self.assertEqual(s["liveloxWidth"], 700)
+        # Flyttbart fält (#29): rutan sparas per sak och hålls inom bilden; null = under filmen.
+        s = self.post("set_box", {"kind": "pulse", "box": {"x": 1800, "y": 20, "w": 600, "h": 150}})["state"]
+        self.assertEqual(s["boxes"]["pulse"], {"x": 1320, "y": 20, "w": 600, "h": 150})
+        self.assertEqual(s["boxLimits"]["bandH"], 180)
+        s = self.post("set_box", {"kind": "pulse", "box": None})["state"]
+        self.assertNotIn("pulse", s["boxes"])
+        self.assertIn("error", self.post("set_box", {"kind": "../x", "box": None}))
+        self.assertIn("error", self.post("set_box", {"kind": "clock", "box": {"x": "a"}}))
 
     @unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")
     def test_short_video_clips(self):

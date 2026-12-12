@@ -49,6 +49,7 @@ from .filedialogs import ask_open, ask_save
 from .fitfile import HeartRate, Terrain, load_fit, pace_text
 from .frames import Timeline, grab_frame, mjpeg_command
 from .clock_video import ClockTrack
+from . import layers
 from .placing_video import PlacingTrack, svg_at
 from .pulse_video import PulseTrack
 from .terrain_video import TerrainTrack
@@ -274,6 +275,9 @@ class State:
         self.consent = False                # får inte vara förifylld (juristen)
         self.hc_flip = False
         self.livelox_width = DEFAULT_LIVELOX_WIDTH
+        # Var puls, placering, höjd och fart eller klocka ligger i videon (#29), per sak.
+        # Saknas saken här ligger fältet under filmen som förut.
+        self.boxes: Dict[str, layers.Box] = {}
         self.output = ""
         self.quality = 1  # 1 = Full HD, 2 = 4K, 3 = kort video för mobilen (Reels)
         self.short_output: Optional[str] = None  # None = bredvid videon, som OL-video_kort.mp4
@@ -334,6 +338,9 @@ class State:
                 "llSpeedChosen": self.ll_speed_chosen is not None, "llSpeeds": list(LIVELOX_SPEEDS),
                 "flip": self.hc_flip, "liveloxWidth": self.livelox_width,
                 "lwMin": LW_MIN, "lwMax": LW_MAX, "outW": OUT_W,
+                "boxes": {kd: b.to_dict() for kd, b in self.boxes.items()},
+                "boxLimits": {"minH": layers.MIN_H, "maxH": layers.MAX_H, "bandH": layers.BAND_H,
+                              "minSrcW": layers.MIN_SRC_W, "maxSrcW": layers.MAX_SRC_W},
                 "hr": hr_info, "fitStart": self.fit_start,
                 "pulse": self.pulse_track() is not None,
                 "under": self.under, "placingOn": self.placing_track() is not None,
@@ -524,7 +531,7 @@ class State:
                    livelox_width=self.livelox_width,
                    headcam_flip=self.hc_flip, pulse=self.pulse_track(),
                    placing=self.placing_track(), terrain=self.terrain_track(),
-                   clock=self.clock_track())
+                   clock=self.clock_track(), boxes=dict(self.boxes))
 
     # --- åtgärder från sidan ---
     def check_tools(self) -> None:
@@ -741,13 +748,18 @@ class State:
         self.consent = bool((body or {}).get("on"))
         return {}
 
-    def placing_svg(self, t: float, lw: int) -> Dict[str, Any]:
+    def placing_svg(self, t: float, lw: int, bw: int = 0) -> Dict[str, Any]:
+        """bw: dukens bredd när fältet är flyttat (#29, se layers.Box.src_w), annars 0."""
         with self.lock:
             tr = self.placing_track()
         if tr is None:
             return {"svg": ""}
         lw = max(LW_MIN, min(LW_MAX, lw))
-        return {"svg": svg_at(tr, OUT_W - lw, tr.race_time(t))}
+        if bw:
+            box_w = max(layers.MIN_SRC_W, min(layers.MAX_SRC_W, bw))
+        else:
+            box_w = OUT_W - lw
+        return {"svg": svg_at(tr, box_w, tr.race_time(t))}
 
     def mark(self, body) -> Dict[str, Any]:
         what, t = body["what"], body.get("t")
@@ -784,6 +796,23 @@ class State:
     def set_width(self, body) -> Dict[str, Any]:
         lw = int(round(float(body["width"]) / 20.0) * 20)
         self.livelox_width = max(LW_MIN, min(LW_MAX, lw))
+        return {}
+
+    def set_box(self, body) -> Dict[str, Any]:
+        """Flytta eller ändra storlek på puls, placering, höjd och fart eller klocka (#29).
+        box = null lägger tillbaka fältet under filmen."""
+        kind = (body or {}).get("kind")
+        if kind not in layers.KINDS:
+            raise ValueError("okänd sak")
+        raw = body.get("box")
+        with self.lock:
+            if raw is None:
+                self.boxes.pop(kind, None)
+            else:
+                box = layers.Box.from_dict(raw)
+                if box is None:
+                    raise ValueError("ogiltig ruta")
+                self.boxes[kind] = box
         return {}
 
     def nudge(self, body) -> Dict[str, Any]:
@@ -1147,7 +1176,8 @@ class State:
                 else "hojd" if self.terrain_track() is not None
                 else "klocka" if self.clock_track() is not None else "")
         fps = self._mode_fps(mode)
-        extra = "|".join(x for x in (band, f"bps {fps}" if fps else "") if x)
+        moved = "lager" if self.under in self.boxes else ""   # flyttat fält (#29)
+        extra = "|".join(x for x in (band, moved, f"bps {fps}" if fps else "") if x)
         return speedcache.profile(self.hc_infos[0], self.ll_info,
                                   self.pulse_track() is not None, 1 if mode == "1" else 2,
                                   extra=extra)
@@ -1352,7 +1382,7 @@ def fmt_estimate(seconds: Optional[float]) -> str:
 
 
 ACTIONS = ("pick_headcam", "pick_livelox", "load", "pick_fit", "load_fit", "remove_fit", "mark",
-           "set_flip", "set_ll_speed", "set_width", "nudge", "set_quality", "set_fast", "set_output", "pick_output",
+           "set_flip", "set_ll_speed", "set_width", "set_box", "nudge", "set_quality", "set_fast", "set_output", "pick_output",
            "open_help", "open_output", "preview", "make", "cancel_render", "bench",
            "accept_terms", "decline_terms", "set_under", "set_splits", "set_me", "forget_me",
            "set_shown", "preset_shown", "set_consent", "short_show", "short_reset", "short_add",
@@ -1434,9 +1464,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 t = float(q.get("t", ["0"])[0])
                 lw = int(float(q.get("lw", [str(DEFAULT_LIVELOX_WIDTH)])[0]))
+                bw = int(float(q.get("bw", ["0"])[0]))
             except ValueError:
                 return self._send(400, b"", "text/plain")
-            return self._json(self.server.state.placing_svg(t, lw))
+            return self._json(self.server.state.placing_svg(t, lw, bw))
         if u.path == "/frame":
             return self._frame(q)
         if u.path == "/play":

@@ -192,7 +192,17 @@ Du kan alltid klicka på **Tillbaka** och ändra.
       tillbaka till steg 1 och klicka på den hastighet du valde i Livelox.
    5. Vill du ha större headcam-bild? Dra reglaget **Kartans bredd** åt vänster. Kartan blir
       smalare och headcam-bilden större. Kartan täcker aldrig headcam-bilden.
-   6. Klicka på **Nästa**.
+   6. Har du valt puls, placering, höjd och fart eller klocka i steg 1, kan du flytta den dit
+      du vill i videon (rutan **… i videon** till höger). Bakgrunden är genomskinlig, så filmen
+      syns runt kurvor och siffror.
+      1. **Dra rutan** med den streckade kanten i bilden dit du vill ha den. Den fastnar mot
+         filmens och kartans kanter.
+      2. Gör den större eller mindre genom att dra i ett hörn, eller med reglagen **Bredd** och
+         **Höjd**. Bredden gör kurvan längre, höjden gör allt större.
+      3. Snabbval: **Uppe vänster** och **Uppe höger** lägger rutan i ett hörn. **Nertill**
+         lägger tillbaka den under filmen, som från början.
+      4. Gör en provvideo och titta på hur det ser ut.
+   7. Klicka på **Nästa**.
 7. **Steg 5, Skapa videon:**
    1. Välj **Full HD**, **4K** eller **Reels för mobilen**. På valen står ungefär hur lång tid
       det tar på din dator (tiden räknas ut medan du tittar på sidan). Full HD räcker för de
