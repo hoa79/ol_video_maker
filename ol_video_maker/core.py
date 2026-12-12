@@ -260,6 +260,29 @@ def _to_float(value) -> Optional[float]:
     return f if f > 0 else None
 
 
+# Vanliga bildfrekvenser. GoPro skriver ibland ett udda medelvärde, t.ex. 690508800/23039977
+# (= 29,97), som filtret framerate inte klarar ("Impossible to set time base", #64).
+STANDARD_FPS = ("24000/1001", "24/1", "25/1", "30000/1001", "30/1", "48/1", "50/1",
+                "60000/1001", "60/1", "100/1", "120000/1001", "120/1", "240/1")
+
+
+def standard_fps(fps: str) -> str:
+    """Byt en bildfrekvens nära en vanlig (inom 0,03 %) mot den vanliga, och förenkla annars
+    bråket så att nämnaren blir högst 1001."""
+    from fractions import Fraction
+    try:
+        value = Fraction(fps)
+    except (ValueError, ZeroDivisionError):
+        return fps
+    if value <= 0:
+        return fps
+    best = min(STANDARD_FPS, key=lambda std: abs(value / Fraction(std) - 1))
+    if abs(value / Fraction(best) - 1) < Fraction(3, 10000):
+        return best
+    value = value.limit_denominator(1001)
+    return f"{value.numerator}/{value.denominator}"
+
+
 def probe(path: str) -> MediaInfo:
     name = os.path.basename(path)
     if not os.path.isfile(path):
@@ -303,7 +326,7 @@ def probe(path: str) -> MediaInfo:
         val = str(video.get(key) or "")
         m = re.match(r"^(\d+)/(\d+)$", val)
         if m and int(m.group(1)) > 0 and int(m.group(2)) > 0 and 1 <= int(m.group(1)) / int(m.group(2)) <= 240:
-            fps = val
+            fps = standard_fps(val)
             break
     return MediaInfo(path=path, duration=dur, width=w, height=h, has_audio=has_audio, fps=fps,
                      codec=str(video.get("codec_name") or ""))
@@ -515,6 +538,7 @@ def _even(x: float) -> int:
 LIVELOX_SPEED_MIN = 1.0
 LIVELOX_SPEED_MAX = 32.0
 LIVELOX_SPEEDS = (1, 2, 4, 8, 16)   # knapparna i steg 1
+LIVELOX_BLEND_FPS = 30
 
 
 def livelox_seek(hc_time: float, headcam_sync: float, livelox_sync: float, speed: float,
@@ -536,6 +560,11 @@ def livelox_slowdown(speed: float, fps: str) -> str:
     kartan hoppar (billigt: kartan är liten jämfört med headcam-filmen)."""
     if abs(speed - 1.0) < 1e-6:
         return ""
+    # Toningen görs med högst LIVELOX_BLEND_FPS bilder per sekund; overlay visar sedan samma
+    # kartbild i flera bildrutor. Att tona i 60 bilder per sekund tog lika lång tid som allt
+    # annat tillsammans (#64) och syns inte på en karta som rör sig långsamt.
+    if _fps_value(fps) > LIVELOX_BLEND_FPS:
+        fps = str(LIVELOX_BLEND_FPS)
     return f"setpts=(PTS-STARTPTS)*{speed:g},framerate=fps={fps},"
 
 
@@ -740,6 +769,11 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         pband = build_placing(job.placing, tmpdir, k, hc_box_w // k, start, duration, first,
                               (font, bold_font), _escape_filter_value)
         cmd += pband.inputs
+        # Fältet ritas på en svart duk i pband.fps bilder per sekund (#64) och läggs sedan
+        # under filmen; overlay visar samma bild tills nästa kommer.
+        pband_canvas = cmd.count("-i")
+        cmd += ["-f", "lavfi", "-t", f"{duration + 1:.3f}", "-i",
+                f"color=c=black:s={W}x{H}:r={pband.fps}"]
     if job.pulse is not None and box is None:
         from .pulse_video import BAND_H, build_band
         hc_box_h = H - BAND_H * k
@@ -812,10 +846,11 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         f"pad={W}:{H}:0:'min((oh-ih)/2,{hc_box_h}-ih)':color=black,"
         f"format=yuv420p[base]"
     )
+    # Kartan skalas först och saktas ner sedan: toningen i livelox_slowdown blir då billig.
     ll_chain = (
-        f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, out_fps)}scale={lw}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-        f"setsar=1,format=yuv420p"
-    )
+        f"[{ll_idx}:v]scale={lw}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+        f"setsar=1,format=yuv420p,{livelox_slowdown(job.livelox_speed, out_fps)}"
+    ).rstrip(",")
     if ll_delay > 0:
         ll_chain += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=black"
     ll_chain += "[ll]"
@@ -844,8 +879,10 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         pulse_drawn = True
     placing_drawn = False
     if pband is not None:
-        overlay += pband.overlays
         chains += pband.chains
+        chains.append(f"[{pband_canvas}:v]format=yuv420p{pband.overlays},"
+                      f"crop={hc_box_w}:{H - hc_box_h}:0:{hc_box_h}[pband]")
+        overlay += f"[pbase];[pbase][pband]overlay=x=0:y={hc_box_h}:eof_action=repeat"
         placing_drawn = True
     terrain_drawn = False
     if tband is not None:
@@ -859,7 +896,9 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         clock_drawn = True
     if layer_xy is not None:
         chains += layer_chains
-        overlay += f"[lay];[lay][vis]overlay=x={layer_xy[0]}:y={layer_xy[1]}:format=auto"
+        # format=yuv420: med format=auto gjordes hela 4K-bilden om till ett annat färgformat
+        # i varje bildruta, vilket halverade farten (#64). Fältet är redan yuva420p.
+        overlay += f"[lay];[lay][vis]overlay=x={layer_xy[0]}:y={layer_xy[1]}:format=yuv420"
         pulse_drawn = kind == "pulse"
         placing_drawn = kind == "placing"
         terrain_drawn = kind == "terrain"

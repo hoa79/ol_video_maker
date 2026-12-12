@@ -571,6 +571,11 @@ class Band:
     overlays: str              # filter som läggs på den färdiga bilden: figurer + ASS
     files: List[str]
     events: int
+    # Bilder per sekund som räcker för att rita fältet: allt flyttas bara var STEP:e sekund,
+    # figurerna rör sig i ANIM_FPS. Fältet ritas därför på en egen duk med den farten och
+    # läggs sedan på videon (#64): att rita ASS på varje 4K-bild i 60 bilder per sekund var
+    # det tyngsta steget för processorn.
+    fps: int = 2
 
 
 def build_band(track: PlacingTrack, tmpdir: str, k: int, box_w: int, start: float,
@@ -679,7 +684,8 @@ def build_band(track: PlacingTrack, tmpdir: str, k: int, box_w: int, start: floa
     else:
         overlays += ","
     overlays += f"ass=filename='{escape(ass)}':fontsdir='{escape(fontdir)}'"
-    return Band(inputs=inputs, chains=chains, overlays=overlays, files=files, events=len(lines))
+    return Band(inputs=inputs, chains=chains, overlays=overlays, files=files, events=len(lines),
+                fps=ANIM_FPS if kinds else int(round(1 / STEP)))
 
 
 # ---------------------------------------------------------------------------
