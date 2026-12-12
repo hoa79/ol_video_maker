@@ -186,16 +186,17 @@ class ClockNeverCoversFilmTest(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_only_one_thing_under_the_video(self):
+    def test_several_things_at_once(self):
         from ol_video_maker.core import VideoMakerError, build_plan, MediaInfo
         from ol_video_maker.fitfile import HeartRate
         from ol_video_maker.pulse_video import PulseTrack
         hr = HeartRate([float(s) for s in range(5)], [150] * 5)
         job = Job(["hc.mp4"], "ll.mp4", "ut.mp4", pulse=PulseTrack(hr, offset=0),
                   clock=ClockTrack(race_start=0.0))
-        with self.assertRaises(VideoMakerError):
-            build_plan(job, [MediaInfo("hc.mp4", 10.0, 1280, 720, True)],
-                       MediaInfo("ll.mp4", 10.0, 640, 360, False), "libx264")
+        # Flera saker samtidigt går bra sedan #67: den första under filmen, resten i hörnen.
+        plan = build_plan(job, [MediaInfo("hc.mp4", 10.0, 1280, 720, True)],
+                          MediaInfo("ll.mp4", 10.0, 640, 360, False), "libx264")
+        self.assertTrue(plan.pulse_drawn and plan.clock_drawn)
 
     def test_scaled_down_when_narrow(self):
         tmp = tempfile.mkdtemp()

@@ -8,7 +8,7 @@ from ol_video_maker.clock_video import ClockTrack
 from ol_video_maker.core import Job, MediaInfo, build_plan, render
 from ol_video_maker.fitfile import HeartRate
 from ol_video_maker.layers import (BAND_H, MAX_H, MIN_H, MIN_SRC_W, Box, active_kind,
-                                   default_box)
+                                   active_kinds, corner_box, default_box, placements)
 from ol_video_maker.pulse_video import PulseTrack
 
 from test_render import HAVE_FFMPEG, make_clip, pixel
@@ -68,7 +68,7 @@ class PlanTest(unittest.TestCase):
         plan = self._plan(self._job(boxes={"pulse": Box(40, 200, 900, 150)}))
         graph = plan.cmd[plan.cmd.index("-filter_complex") + 1]
         self.assertIn("colorkey=color=0x000000", graph)
-        self.assertIn("[vis]overlay=x=40:y=200", graph)
+        self.assertIn("[vis0]overlay=x=40:y=200", graph)
         self.assertIn("scale=900:150", graph)
         self.assertTrue(plan.pulse_drawn)
         # Headcam-filmen får hela höjden (inget fält reserverat under den).
@@ -82,12 +82,63 @@ class PlanTest(unittest.TestCase):
     def test_4k_scales_box(self):
         plan = self._plan(self._job(scale=2, boxes={"pulse": Box(40, 200, 900, 150)}))
         graph = plan.cmd[plan.cmd.index("-filter_complex") + 1]
-        self.assertIn("[vis]overlay=x=80:y=400", graph)
+        self.assertIn("[vis0]overlay=x=80:y=400", graph)
         self.assertIn("scale=1800:300", graph)
 
     def test_active_kind(self):
         self.assertEqual(active_kind(self._job()), "pulse")
         self.assertIsNone(active_kind(Job(["a"], "b", "c")))
+
+
+class SeveralTest(unittest.TestCase):
+    """Flera saker samtidigt (#67, skiss B)."""
+    def _job(self, **kw):
+        return PlanTest._job(self, clock=ClockTrack(race_start=0.0), **kw)
+
+    def _plan(self, job):
+        return PlanTest._plan(self, job)
+
+    def _graph(self, plan):
+        return plan.cmd[plan.cmd.index("-filter_complex") + 1]
+
+    def test_order(self):
+        self.assertEqual(active_kinds(self._job()), ["pulse", "clock"])
+        self.assertEqual(active_kinds(self._job(order=["clock", "pulse"])), ["clock", "pulse"])
+        self.assertEqual(active_kinds(self._job(order=["clock", "bogus"])), ["clock", "pulse"])
+
+    def test_first_under_film_rest_in_corner(self):
+        plan = self._plan(self._job())
+        graph = self._graph(plan)
+        self.assertTrue(plan.pulse_drawn and plan.clock_drawn)
+        # Pulsen i fältet under filmen (filmen 900 hög), klockan uppe till höger.
+        self.assertIn("scale=1280:900", graph)
+        c = corner_box("clock", 1, 640)
+        self.assertEqual((c.x, c.y), (24, 15))
+        self.assertIn(f"[vis1]overlay=x={c.x}:y={c.y}", graph)
+        self.assertNotIn("[vis0]", graph)
+
+    def test_order_decides_what_is_under_film(self):
+        graph = self._graph(self._plan(self._job(order=["clock", "pulse"])))
+        p = corner_box("pulse", 1, 640)
+        self.assertIn(f"[vis1]overlay=x={p.x}:y={p.y}", graph)
+
+    def test_all_moved_gives_film_full_height(self):
+        boxes = {"pulse": Box(40, 600, 900, 150), "clock": Box(1000, 40, 400, 150)}
+        plan = self._plan(self._job(boxes=boxes))
+        graph = self._graph(plan)
+        self.assertIn("scale=1280:1080", graph)
+        self.assertIn("[vis0]overlay=x=40:y=600", graph)
+        self.assertIn("[vis1]overlay=x=1000:y=40", graph)
+
+    def test_placements(self):
+        self.assertEqual(placements([], {}, 640), {})
+        pl = placements(["placing", "pulse", "clock", "terrain"], {}, 640)
+        self.assertIsNone(pl["placing"])
+        self.assertEqual((pl["pulse"].x, pl["pulse"].y), (24, 15))
+        self.assertEqual(pl["clock"].x + pl["clock"].w, 1280 - 24)
+        self.assertEqual(pl["terrain"].y, 15 + 150 + 15)
+        moved = Box(10, 10, 600, 150)
+        self.assertEqual(placements(["pulse"], {"pulse": moved}, 640), {"pulse": moved})
 
 
 @unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")

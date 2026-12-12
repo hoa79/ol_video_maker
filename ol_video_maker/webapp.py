@@ -7,8 +7,8 @@ bibliotek behövs: servern är Pythons egen http.server, och filväljarna är Wi
 (i Windows via Windows egna rutor, annars via tkinter).
 
 Guiden har fem steg:
-1. Välj filmer (och frivilligt vad som visas under filmen: puls, höjd och fart, placering
-   eller klocka)
+1. Välj filmer (och frivilligt vad som visas i videon: puls, höjd och fart, placering
+   och/eller klocka, #67)
    1b. Placering (bara om man valt placering): klistra in sträcktider från Livelox
 2. Synka starten (bläddra fram samma ögonblick i båda filmerna)
    2b. Synka klockan (bara om man valt puls eller höjd och fart): med puls synkas klockan
@@ -260,9 +260,10 @@ class State:
         self.hr_id = 0
         self.fit_start: Optional[float] = None
         self._tinfo: Optional[tuple] = None   # (hr_id, fakta om höjd och fart)
-        # Fältet under videon räcker till en sak: "none", "pulse", "terrain", "placing" eller
-        # "clock" (klocka med tid sedan start). Inget är förvalt.
-        self.under = "none"
+        # Det som visas i videon (#67): "pulse", "terrain", "placing" och/eller "clock" (klocka
+        # med tid sedan start), i den ordning de valdes. Den första ligger i fältet under filmen
+        # (om den inte är flyttad), resten uppe i hörnen (layers.placements). Inget är förvalt.
+        self.vis: List[str] = []
         # Placeringen: inklistrade sträcktider (bara i minnet), vem du är och vilka som syns.
         self.splits_text = ""
         self.splits: Optional[splitmod.Splits] = None
@@ -338,14 +339,16 @@ class State:
                 "llSpeedChosen": self.ll_speed_chosen is not None, "llSpeeds": list(LIVELOX_SPEEDS),
                 "flip": self.hc_flip, "liveloxWidth": self.livelox_width,
                 "lwMin": LW_MIN, "lwMax": LW_MAX, "outW": OUT_W,
-                "boxes": {kd: b.to_dict() for kd, b in self.boxes.items()},
+                # Var varje vald sak ligger; saknas den här ligger den i fältet under filmen.
+                "boxes": {kd: b.to_dict() for kd, b in self.placements().items() if b},
                 "boxLimits": {"minH": layers.MIN_H, "maxH": layers.MAX_H, "bandH": layers.BAND_H,
                               "minSrcW": layers.MIN_SRC_W, "maxSrcW": layers.MAX_SRC_W},
                 "hr": hr_info, "fitStart": self.fit_start,
                 "pulse": self.pulse_track() is not None,
-                "under": self.under, "placingOn": self.placing_track() is not None,
+                "under": self.vis[0] if self.vis else "none", "vis": list(self.vis),
+                "placingOn": self.placing_track() is not None,
                 "terrainOn": self.terrain_track() is not None,
-                "clockOn": self.under == "clock",
+                "clockOn": "clock" in self.vis,
                 "placing": self.placing_info(),
                 "chapters": self.chapters_info(),
                 "videoLength": self.video_length(), "leadIn": LEAD_IN, "afterFinish": AFTER_FINISH,
@@ -375,7 +378,7 @@ class State:
         return min(self.hc_tl.duration, self.end_time + AFTER_FINISH)
 
     def pulse_track(self) -> Optional[PulseTrack]:
-        if self.under != "pulse" or self.hr is None or not self.hr.has_pulse or self.fit_start is None or self.hc_sync is None or not self.hc_tl:
+        if "pulse" not in self.vis or self.hr is None or not self.hr.has_pulse or self.fit_start is None or self.hc_sync is None or not self.hc_tl:
             return None
         end = self.end_time if self.end_time is not None else self.hc_tl.duration
         return PulseTrack(self.hr, offset=self.fit_start - self.hc_sync,
@@ -388,7 +391,7 @@ class State:
         return self._tinfo[1]
 
     def terrain_track(self) -> Optional[TerrainTrack]:
-        if self.under != "terrain" or self.hr is None or self.hr.terrain is None \
+        if "terrain" not in self.vis or self.hr is None or self.hr.terrain is None \
                 or self.fit_start is None or self.hc_sync is None or not self.hc_tl:
             return None
         end = self.end_time if self.end_time is not None else self.hc_tl.duration
@@ -411,7 +414,7 @@ class State:
         return [i for i in out if i != me]
 
     def placing_track(self) -> Optional[PlacingTrack]:
-        if self.under != "placing" or self.splits is None or self.hc_sync is None:
+        if "placing" not in self.vis or self.splits is None or self.hc_sync is None:
             return None
         me = self._index(self.me)
         shown = self._shown_idx()
@@ -450,7 +453,7 @@ class State:
         return float(t) if t else None
 
     def clock_track(self) -> Optional[ClockTrack]:
-        if self.under != "clock" or self.hc_sync is None:
+        if "clock" not in self.vis or self.hc_sync is None:
             return None
         return ClockTrack(race_start=self.hc_sync, finish=self.end_time,
                           official=self.official_time())
@@ -531,7 +534,7 @@ class State:
                    livelox_width=self.livelox_width,
                    headcam_flip=self.hc_flip, pulse=self.pulse_track(),
                    placing=self.placing_track(), terrain=self.terrain_track(),
-                   clock=self.clock_track(), boxes=dict(self.boxes))
+                   clock=self.clock_track(), boxes=dict(self.boxes), order=list(self.vis))
 
     # --- åtgärder från sidan ---
     def check_tools(self) -> None:
@@ -643,12 +646,14 @@ class State:
                     self.hr = hr
                     self.hr_id += 1
                     self.fit_start = None
-                    # En ny fil från klockan: visa pulsen under videon, eller höjd och fart om
+                    # En ny fil från klockan: visa pulsen i videon, eller höjd och fart om
                     # det var valt och filen har dem (eller om filen saknar puls).
-                    if hr.terrain is not None and (self.under == "terrain" or not hr.has_pulse):
-                        self.under = "terrain"
-                    else:
-                        self.under = "pulse"
+                    if not hr.has_pulse and hr.terrain is not None and "pulse" in self.vis:
+                        self._set_vis("pulse", False)
+                        self._set_vis("terrain", True)
+                    elif "pulse" not in self.vis and "terrain" not in self.vis:
+                        self._set_vis("pulse" if hr.has_pulse or hr.terrain is None
+                                      else "terrain", True)
         threading.Thread(target=work, daemon=True).start()
         return {}
 
@@ -659,11 +664,29 @@ class State:
             self.errors["fit"] = None
         return {}
 
+    def _set_vis(self, what: str, on: bool) -> None:
+        if on and what not in self.vis:
+            self.vis.append(what)
+        elif not on and what in self.vis:
+            self.vis.remove(what)
+
+    def placements(self) -> Dict[str, Optional[layers.Box]]:
+        return layers.placements(self.vis, self.boxes, self.livelox_width)
+
     def set_under(self, body) -> Dict[str, Any]:
-        what = (body or {}).get("what")
-        if what in ("none", "pulse", "terrain", "placing", "clock"):
-            with self.lock:
-                self.under = what
+        """Kryssa i eller ur en sak (on = true/false, #67). Utan on väljs bara den saken
+        (som före #67); "none" tar bort allt."""
+        body = body or {}
+        what = body.get("what")
+        on = body.get("on")
+        with self.lock:
+            if what == "none":
+                self.vis = []
+            elif what in layers.KINDS:
+                if on is None:
+                    self.vis = [what]
+                else:
+                    self._set_vis(what, bool(on))
         return {}
 
     def set_splits(self, body) -> Dict[str, Any]:
@@ -807,12 +830,23 @@ class State:
         raw = body.get("box")
         with self.lock:
             if raw is None:
+                # Nertill: saken läggs i fältet under filmen, så den blir först i ordningen.
+                # Den som låg där förut flyttas upp i ett hörn (layers.placements).
                 self.boxes.pop(kind, None)
+                if kind in self.vis:
+                    self.vis.remove(kind)
+                    self.vis.insert(0, kind)
             else:
                 box = layers.Box.from_dict(raw)
                 if box is None:
                     raise ValueError("ogiltig ruta")
                 self.boxes[kind] = box
+        return {}
+
+    def reset_boxes(self, _body) -> Dict[str, Any]:
+        """Återställ alla: den första under filmen, resten i hörnen igen."""
+        with self.lock:
+            self.boxes = {}
         return {}
 
     def nudge(self, body) -> Dict[str, Any]:
@@ -1038,7 +1072,8 @@ class State:
                            finish=self.official_time() if self.splits is not None else None,
                            # Det som är valt under videon läggs ovanpå filmen nertill (#57).
                            pulse=self.pulse_track(), placing=placing,
-                           terrain=self.terrain_track(), clock=self.clock_track())
+                           terrain=self.terrain_track(), clock=self.clock_track(),
+                           order=list(self.vis))
             est = self.short_info()["estimate"]
         self._start_render("short", job, "Skapar den korta videon…", open_when_done=False,
                            estimate=est, runner=render_short)
@@ -1176,8 +1211,11 @@ class State:
                 else "hojd" if self.terrain_track() is not None
                 else "klocka" if self.clock_track() is not None else "")
         fps = self._mode_fps(mode)
-        moved = "lager" if self.under in self.boxes else ""   # flyttat fält (#29)
-        extra = "|".join(x for x in (band, moved, f"bps {fps}" if fps else "") if x)
+        # Flyttat fält (#29) och flera saker samtidigt (#67) tar längre tid.
+        n = len(self.vis)
+        moved = "lager" if any(self.placements().values()) else ""
+        many = f"{n} saker" if n > 1 else ""
+        extra = "|".join(x for x in (band, moved, many, f"bps {fps}" if fps else "") if x)
         return speedcache.profile(self.hc_infos[0], self.ll_info,
                                   self.pulse_track() is not None, 1 if mode == "1" else 2,
                                   extra=extra)
@@ -1284,9 +1322,9 @@ class State:
             if hr is None:
                 return {}
             ter = hr.terrain
-            if self.under == "terrain" and ter is not None:
+            if "terrain" in self.vis and "pulse" not in self.vis and ter is not None:
                 kind = "speed"
-            elif self.under in ("pulse", "terrain") and hr.has_pulse:
+            elif ("pulse" in self.vis or "terrain" in self.vis) and hr.has_pulse:
                 kind = "pulse"
             else:
                 return {}
@@ -1382,7 +1420,7 @@ def fmt_estimate(seconds: Optional[float]) -> str:
 
 
 ACTIONS = ("pick_headcam", "pick_livelox", "load", "pick_fit", "load_fit", "remove_fit", "mark",
-           "set_flip", "set_ll_speed", "set_width", "set_box", "nudge", "set_quality", "set_fast", "set_output", "pick_output",
+           "set_flip", "set_ll_speed", "set_width", "set_box", "reset_boxes", "nudge", "set_quality", "set_fast", "set_output", "pick_output",
            "open_help", "open_output", "preview", "make", "cancel_render", "bench",
            "accept_terms", "decline_terms", "set_under", "set_splits", "set_me", "forget_me",
            "set_shown", "preset_shown", "set_consent", "short_show", "short_reset", "short_add",

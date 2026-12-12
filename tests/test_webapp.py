@@ -115,6 +115,21 @@ class WebAppTest(unittest.TestCase):
         self.assertIsNone(r["state"]["endTime"])
         s = self.post("set_width", {"width": 707})["state"]
         self.assertEqual(s["liveloxWidth"], 700)
+        # Flera saker (#67): kryssrutor i ordning. Den första ligger under filmen, nästa i ett hörn.
+        self.post("set_under", {"what": "pulse", "on": True})
+        s = self.post("set_under", {"what": "clock", "on": True})["state"]
+        self.assertEqual(s["vis"], ["pulse", "clock"])
+        self.assertNotIn("pulse", s["boxes"])
+        self.assertEqual((s["boxes"]["clock"]["x"], s["boxes"]["clock"]["y"]), (24, 15))
+        # Nertill: klockan läggs under filmen och blir först, pulsen flyttas upp i hörnet.
+        s = self.post("set_box", {"kind": "clock", "box": None})["state"]
+        self.assertEqual(s["vis"], ["clock", "pulse"])
+        self.assertNotIn("clock", s["boxes"])
+        self.assertIn("pulse", s["boxes"])
+        s = self.post("set_under", {"what": "clock", "on": False})["state"]
+        self.assertEqual(s["vis"], ["pulse"])
+        # Utan "on" väljs bara den saken (som före #67).
+        self.assertEqual(self.post("set_under", {"what": "pulse"})["state"]["vis"], ["pulse"])
         # Flyttbart fält (#29): rutan sparas per sak och hålls inom bilden; null = under filmen.
         s = self.post("set_box", {"kind": "pulse", "box": {"x": 1800, "y": 20, "w": 600, "h": 150}})["state"]
         self.assertEqual(s["boxes"]["pulse"], {"x": 1320, "y": 20, "w": 600, "h": 150})
@@ -123,6 +138,10 @@ class WebAppTest(unittest.TestCase):
         self.assertNotIn("pulse", s["boxes"])
         self.assertIn("error", self.post("set_box", {"kind": "../x", "box": None}))
         self.assertIn("error", self.post("set_box", {"kind": "clock", "box": {"x": "a"}}))
+        s = self.post("set_box", {"kind": "pulse", "box": {"x": 10, "y": 20, "w": 600, "h": 150}})["state"]
+        s = self.post("reset_boxes", {})["state"]
+        self.assertNotIn("pulse", s["boxes"])
+        self.assertEqual(self.post("set_under", {"what": "none"})["state"]["vis"], [])
 
     @unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")
     def test_short_video_clips(self):

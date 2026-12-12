@@ -10,7 +10,9 @@ stort allt blir; bredden bestämmer hur lång kurvan blir. Duken är alltid BAND
 src_w = w * BAND_H / h bred, och skalas sedan lika mycket åt båda hållen, så att text och
 figurer aldrig blir hoptryckta.
 
-Flera lager samtidigt (#67) kan läggas till genom att anropa band_layer en gång per sak.
+Flera saker samtidigt (#67, skiss B): den första saken i ordningen ligger i fältet under
+filmen (om den inte är flyttad), resten ligger som lager uppe i hörnen tills användaren
+flyttar dem. band_layer anropas en gång per lager. Se placements.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from __future__ import annotations
 import os
 import tempfile
 from dataclasses import dataclass
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 BAND_H = 180               # fältets höjd i den vanliga videon (Full HD-pixlar)
 FULL_W, FULL_H = 1920, 1080
@@ -74,11 +76,50 @@ def default_box(livelox_width: int) -> Box:
     return Box(0, FULL_H - BAND_H, FULL_W - livelox_width, BAND_H)
 
 
+def active_kinds(job: Any) -> List[str]:
+    """De saker som är valda i jobbet, i användarens ordning (job.order) och sedan resten."""
+    order = [k for k in (getattr(job, "order", None) or ()) if k in KINDS]
+    order += [k for k in KINDS if k not in order]
+    return [k for k in order if getattr(job, k, None) is not None]
+
+
 def active_kind(job: Any) -> Optional[str]:
-    for kind in KINDS:
-        if getattr(job, kind, None) is not None:
-            return kind
-    return None
+    """Den första valda saken (den som ligger under filmen om den inte är flyttad)."""
+    kinds = active_kinds(job)
+    return kinds[0] if kinds else None
+
+
+CORNER_MARGIN = 24
+CORNER_TOP = 15            # ovanför filmen finns 180 px svart när fältet ligger under den
+CORNER_H = 150
+CORNER_GAP = 15
+
+
+def corner_box(kind: str, index: int, livelox_width: int) -> Box:
+    """Där saken nummer index (1, 2, 3 …) i ordningen ligger tills användaren flyttar den:
+    1 uppe till vänster, 2 uppe till höger, 3 och 4 en rad längre ner (skiss B, #67)."""
+    h = CORNER_H
+    w = int(MIN_SRC_W * h / BAND_H) if kind == "clock" else int(744 * h / BAND_H)
+    hc_w = FULL_W - livelox_width
+    row, right = divmod(max(0, index - 1), 2)
+    x = hc_w - w - CORNER_MARGIN if right else CORNER_MARGIN
+    y = CORNER_TOP + row * (h + CORNER_GAP)
+    return Box(x, y, w, h).clamped()
+
+
+def placements(kinds: Sequence[str], boxes: Dict[str, Box],
+               livelox_width: int) -> Dict[str, Optional[Box]]:
+    """Var varje vald sak ligger: None = i fältet under filmen (bara den första, och bara om
+    den inte är flyttad), annars rutan (flyttad, eller förvald uppe i ett hörn)."""
+    out: Dict[str, Optional[Box]] = {}
+    for i, kind in enumerate(kinds):
+        if kind in boxes:
+            out[kind] = boxes[kind]
+        elif i == 0:
+            out[kind] = None
+        else:
+            out[kind] = corner_box(kind, i, livelox_width)
+    return out
 
 
 def band_layer(job: Any, kind: str, k: int, src_w: int, out_w: int, out_h: int,
@@ -162,5 +203,5 @@ def overlay_xy(box: Box, k: int) -> Tuple[int, int, int, int]:
     return box.x * k, box.y * k, _even(box.w * k), _even(box.h * k)
 
 
-__all__: Sequence[str] = ("Box", "BAND_H", "KINDS", "active_kind", "band_layer", "default_box",
-                          "overlay_xy")
+__all__: Sequence[str] = ("Box", "BAND_H", "KINDS", "active_kind", "active_kinds", "band_layer",
+                          "corner_box", "default_box", "overlay_xy", "placements")

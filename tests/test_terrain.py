@@ -192,11 +192,12 @@ class TerrainPlan(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_only_one_thing_under_video(self):
+    def test_several_things_at_once(self):
         job = Job(["GH010001.MP4"], "livelox.mp4", "ut.mp4",
                   pulse=PulseTrack(self.hr, offset=T0), terrain=TerrainTrack(self.hr, offset=T0))
-        with self.assertRaises(VideoMakerError):
-            build_plan(job, self.hc, self.ll, "libx264")
+        # Flera saker samtidigt går bra sedan #67.
+        plan = build_plan(job, self.hc, self.ll, "libx264")
+        self.assertTrue(plan.pulse_drawn and plan.terrain_drawn)
 
 
 @unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")

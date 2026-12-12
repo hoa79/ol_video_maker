@@ -320,7 +320,7 @@ class RenderTest(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def test_pulse_and_placing_not_both(self):
+    def test_pulse_and_placing_together(self):
         from ol_video_maker.core import VideoMakerError
         from ol_video_maker.fitfile import HeartRate
         from ol_video_maker.pulse_video import PulseTrack
@@ -328,8 +328,9 @@ class RenderTest(unittest.TestCase):
         job = Job([self.hc], self.ll, os.path.join(self.tmp, "x.mp4"),
                   pulse=PulseTrack(HeartRate([0.0, 1.0], [100, 110]), 0.0),
                   placing=PlacingTrack(sp, [0], None, True))
-        with self.assertRaises(VideoMakerError):
-            build_plan(job, [probe(self.hc)], probe(self.ll), "libx264")
+        # Sedan #67 går det: pulsen under filmen, placeringen uppe i ett hörn.
+        plan = build_plan(job, [probe(self.hc)], probe(self.ll), "libx264")
+        self.assertTrue(plan.pulse_drawn and plan.placing_drawn)
 
     @unittest.skipUnless(HAVE_FFMPEG and has_filter("ass"), "ffmpeg utan ass-filter")
     def test_render_with_placing(self):

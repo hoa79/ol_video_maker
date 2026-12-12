@@ -493,9 +493,12 @@ class Job:
     # sekund i 4K gör videon klart snabbare att skapa (se half_fps).
     fps: Optional[str] = None
     # Var puls, placering, höjd och fart eller klocka ligger (#29): "pulse" -> Box i Full HD-
-    # pixlar (layers.py). Saknas den valda saken här ligger fältet under filmen som förut.
-    # En post per sak, så att flera lager samtidigt (#67) kan läggas till senare.
+    # pixlar (layers.py). Saknas den första valda saken här ligger den i fältet under filmen
+    # som förut; saknas någon annan ligger den uppe i ett hörn (#67, layers.placements).
     boxes: Dict[str, "Box"] = field(default_factory=dict)
+    # Ordningen som sakerna valdes i (#67), t.ex. ["placing", "pulse"]. Den första ligger under
+    # filmen. Tom = puls, placering, höjd och fart, klocka.
+    order: List[str] = field(default_factory=list)
 
 
 def _fps_value(fps: str) -> float:
@@ -674,9 +677,6 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         raise VideoMakerError("Hastigheten i Livelox måste vara mellan 1x och 32x.")
     if not (160 <= job.livelox_width <= OUT_W - 640):
         raise VideoMakerError("Livelox-kolumnens bredd måste vara mellan 160 och 1280 pixlar.")
-    if sum(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock)) > 1:
-        raise VideoMakerError("Fältet under videon räcker till en sak: välj puls, höjd och fart, "
-                              "placering eller klocka.")
     if job.scale not in (1, 2):
         raise VideoMakerError("Upplösningen måste vara Full HD eller 4K.")
     if job.fps is not None and _fps_value(job.fps) <= 0:
@@ -736,36 +736,44 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
 
     hc_box_w = W - lw
     ll_x = hc_box_w
-    # Flyttat lager (#29): puls, placering m.m. ritas genomskinligt i den ruta som användaren
-    # valt, ovanpå videon. Headcam-filmen får då hela höjden.
-    from .layers import active_kind, band_layer, overlay_xy
-    kind = active_kind(job)
-    box = job.boxes.get(kind) if kind else None
+    # Lager (#29, #67): puls, placering m.m. ritas genomskinligt i sin ruta, ovanpå videon.
+    # Den första valda saken ligger i fältet under filmen om den inte är flyttad (band_kind);
+    # ligger ingen där får headcam-filmen hela höjden.
+    from .layers import active_kinds, band_layer, overlay_xy, placements
+    kinds = active_kinds(job)
+    place = placements(kinds, job.boxes, job.livelox_width)
+    band_kind = next((kd for kd in kinds if place[kd] is None), None)
     layer_chains: List[str] = []
-    layer_xy = None
-    if box is not None:
+    layer_xy: List[Tuple[str, int, int, str]] = []   # (etikett, x, y, sak)
+    for i, kd in enumerate(kinds):
+        box = place[kd]
+        if box is None:
+            continue
         box = box.clamped()
         lx, ly, ow, oh = overlay_xy(box, k)
         if tmpdir is None:
             tmpdir = tempfile.mkdtemp(prefix="olvm_lager_")
             temp_files.append(tmpdir)
-        layer_chains, _tmp = band_layer(job, kind, k, box.src_w, ow, oh, start, duration,
-                                        out_fps, (font, bold_font), cmd, tmpdir,
-                                        _escape_filter_value, label="vis", shadow=True)
+        lab = f"vis{i}"
+        ch_, _tmp = band_layer(job, kd, k, box.src_w, ow, oh, start, duration,
+                               out_fps, (font, bold_font), cmd,
+                               os.path.join(tmpdir, f"lager_{kd}"),
+                               _escape_filter_value, label=lab, shadow=True)
+        layer_chains += ch_
         temp_files += _tmp
-        layer_xy = (lx, ly)
+        layer_xy.append((lab, lx, ly, kd))
     # Med puls: headcam-bilden får plats ovanför pulsbandet längst ner, så bandet aldrig
     # täcker filmen. En 16:9-film hamnar på samma ställe som utan puls.
     band = None
     pband = None
     hc_box_h = H
-    if job.placing is not None and box is None:
+    if band_kind == "placing":
         from .placing_video import BAND_H as PBAND_H, build_band as build_placing
         hc_box_h = H - PBAND_H * k
         if tmpdir is None:
             tmpdir = tempfile.mkdtemp(prefix="olvm_placering_")
             temp_files.append(tmpdir)
-        first = ll_idx + 1 + (0 if hc_audio else 1)
+        first = cmd.count("-i")   # varje input har precis ett "-i"
         pband = build_placing(job.placing, tmpdir, k, hc_box_w // k, start, duration, first,
                               (font, bold_font), _escape_filter_value)
         cmd += pband.inputs
@@ -774,29 +782,29 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         pband_canvas = cmd.count("-i")
         cmd += ["-f", "lavfi", "-t", f"{duration + 1:.3f}", "-i",
                 f"color=c=black:s={W}x{H}:r={pband.fps}"]
-    if job.pulse is not None and box is None:
+    if band_kind == "pulse":
         from .pulse_video import BAND_H, build_band
         hc_box_h = H - BAND_H * k
         if tmpdir is None:
             tmpdir = tempfile.mkdtemp(prefix="olvm_puls_")
             temp_files.append(tmpdir)
-        first = ll_idx + 1 + (0 if hc_audio else 1)
+        first = cmd.count("-i")   # varje input har precis ett "-i"
         band = build_band(job.pulse, tmpdir, k, hc_box_w, H, start, duration, first,
                           fps=out_fps)
         cmd += band.inputs
     tband = None
-    if job.terrain is not None and box is None:
+    if band_kind == "terrain":
         from .terrain_video import BAND_H as TBAND_H, build_band as build_terrain
         hc_box_h = H - TBAND_H * k
         if tmpdir is None:
             tmpdir = tempfile.mkdtemp(prefix="olvm_hojd_")
             temp_files.append(tmpdir)
-        first = ll_idx + 1 + (0 if hc_audio else 1)
+        first = cmd.count("-i")   # varje input har precis ett "-i"
         tband = build_terrain(job.terrain, tmpdir, k, hc_box_w, H, start, duration, first,
                               (font, bold_font), _escape_filter_value, fps=out_fps)
         cmd += tband.inputs
     clock = None
-    if job.clock is not None and box is None:
+    if band_kind == "clock":
         from .clock_video import BAND_H as CBAND_H, build_clock
         hc_box_h = H - CBAND_H * k
         if tmpdir is None:
@@ -894,15 +902,16 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         overlay += clock.overlays
         chains += clock.chains
         clock_drawn = True
-    if layer_xy is not None:
+    if layer_xy:
         chains += layer_chains
+    for lab, lx, ly, kd in layer_xy:
         # format=yuv420: med format=auto gjordes hela 4K-bilden om till ett annat färgformat
         # i varje bildruta, vilket halverade farten (#64). Fältet är redan yuva420p.
-        overlay += f"[lay];[lay][vis]overlay=x={layer_xy[0]}:y={layer_xy[1]}:format=yuv420"
-        pulse_drawn = kind == "pulse"
-        placing_drawn = kind == "placing"
-        terrain_drawn = kind == "terrain"
-        clock_drawn = kind == "clock"
+        overlay += f"[{lab}_u];[{lab}_u][{lab}]overlay=x={lx}:y={ly}:format=yuv420"
+        pulse_drawn |= kd == "pulse"
+        placing_drawn |= kd == "placing"
+        terrain_drawn |= kd == "terrain"
+        clock_drawn |= kd == "clock"
     overlay += ",format=yuv420p[v]"
     filtergraph = ";".join(chains + [hc_chain, ll_chain, overlay])
 

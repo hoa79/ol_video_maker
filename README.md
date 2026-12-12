@@ -9,8 +9,8 @@ som passar YouTube.
 
 ![Så blir videon: headcam-filmen till vänster, kartan med vägvalet till höger och placeringen under loppet nederst](docs/bilder/video.jpg)
 
-Under videon kan du i stället visa **höjd och fart** eller **pulsen** från din klocka, eller en
-**klocka** med tiden sedan start:
+I videon kan du också visa **höjd och fart** eller **pulsen** från din klocka, eller en
+**klocka** med tiden sedan start. Du kan välja flera samtidigt och flytta dem dit du vill:
 
 | | | |
 |---|---|---|
@@ -24,7 +24,7 @@ Texterna "Karta: Livelox" och "Karta och sträcktider: Livelox" visar var källa
 
 | | |
 |---|---|
-| **1. Välj filmer** och välj vad som visas under videon<br>![Steg 1: välj filmer](docs/bilder/steg1_valj_filmer.jpg) | **1. Placering (frivilligt):** klistra in sträcktiderna från Livelox och välj vilka som syns<br>![Steg 1: placering](docs/bilder/steg1_placering.jpg) |
+| **1. Välj filmer** och välj vad som visas i videon<br>![Steg 1: välj filmer](docs/bilder/steg1_valj_filmer.jpg) | **1. Placering (frivilligt):** klistra in sträcktiderna från Livelox och välj vilka som syns<br>![Steg 1: placering](docs/bilder/steg1_placering.jpg) |
 | **2. Synka starten:** visa var starten är i båda filmerna<br>![Steg 2: synka starten](docs/bilder/steg2_synka_starten.jpg) | **3. Välj målgång:** var videon ska sluta<br>![Steg 3: välj målgång](docs/bilder/steg3_malgang.jpg) |
 | **4. Titta på provbit:** kolla att kartan följer med<br>![Steg 4: provbit](docs/bilder/steg4_provbit.jpg) | **5. Skapa videon:** välj Full HD, 4K eller Reels och tryck på knappen<br>![Steg 5: skapa videon](docs/bilder/steg5_skapa_videon.jpg) |
 | **5. Reels för mobilen:** cirka en minut i stående format, med bitar som du kan ändra<br>![Steg 5: Reels för mobilen](docs/bilder/steg5_reels.jpg) | |
@@ -44,7 +44,7 @@ Programmets villkor finns i [VILLKOR.md](docs/VILLKOR.md).
    och skapa videon.
    Vill du visa pulsen, höjd och fart från din Garmin-klocka, din placering under loppet eller
    en klocka med tiden sedan start?
-   Välj det under **Under videon** i steg 1 (frivilligt).
+   Kryssa i det under **I videon** i steg 1 (frivilligt), en eller flera saker.
 4. Vill du också ha en kort video för mobilen? Välj **Reels för mobilen** i steg 5 och skapa den.
 
 ## Dela programmet med kompisar
