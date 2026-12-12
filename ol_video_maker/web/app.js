@@ -720,17 +720,42 @@ function terrainStrip(ter) {
 }
 
 // --- 1b. Placering (bara om man valt Placering under videon) ---
-const SPLIT_STEPS = [
-  "Öppna loppet i Livelox och välj din klass.",
-  "Öppna sträcktiderna (Split times / Sträcktider).",
-  "Markera hela tabellen med musen, från rubriken \"Pl\" till sista raden. Eller klicka i tabellen och tryck Ctrl + A.",
-  "Kopiera med Ctrl + C.",
-  "Klicka i rutan här i programmet och klistra in med Ctrl + V.",
+// Simons skärmbild av Livelox-menyn (inga namn). Ringarna visar var man klickar.
+const LL_MENU = (ring, w) => `<img src="/static/livelox/tabell.png" width="${w}" alt="Menyn överst i Livelox med Table och kopieringsknappen">` +
+  `<span class="ring" style="${ring}"></span>`;
+const SPLIT_GUIDE = [
+  {text: "<b>Öppna loppet i Livelox</b> och välj din klass.", more: "Samma sida som du spelade in kartan från."},
+  {text: "<b>Klicka på Table</b> överst till höger.", more: "Då visas sträcktiderna som en tabell.",
+   pic: (w) => LL_MENU("left:81.5%;top:1%;width:18%;height:47%", w)},
+  {text: "<b>Klicka på kopieringsknappen</b> på rad 2, bredvid <b>Times</b>.", more: "Hela tabellen kopieras. Du behöver inte markera något.",
+   pic: (w) => LL_MENU("left:19.6%;top:56%;width:8%;height:33%", w)},
+  {text: `<b>Klistra in</b> i rutan <b>1 Klistra in sträcktiderna</b> med <kbd>Ctrl</kbd><span class="plus">+</span><kbd>V</kbd>.`,
+   more: "Programmet skriver hur många löpare och kontroller det hittade."},
 ];
+function splitsSteps(picW) {
+  const list = h("div", {class: "llscroll", tabindex: 0});
+  SPLIT_GUIDE.forEach((x, i) => list.append(h("div", {class: "llstep"},
+    h("span", {class: "llnum"}, i + 1),
+    h("div", {class: "lltext"}, h("div", {html: x.text}), h("p", {}, x.more)),
+    x.pic ? h("div", {class: "llpic", html: x.pic(picW)}) : null)));
+  return list;
+}
 function splitsHelp() {
-  stepsModal("Kopiera sträcktiderna från Livelox",
-    "Programmet läser tabellen du kopierar. Den sparas bara här på din dator och skickas inte någonstans.",
-    SPLIT_STEPS, "Programmet hämtar aldrig något från Livelox själv. Ange Livelox som källa när du lägger ut videon.");
+  showModal("Kopiera sträcktiderna från Livelox", "", []);
+  $("modal").querySelector(".dialog").classList.add("llguide");
+  const body = $("m-body");
+  body.innerHTML = "";
+  const list = splitsSteps(330);
+  body.append(h("p", {class: "llintro"},
+    "Programmet läser tabellen du kopierar. Den sparas bara här på din dator och skickas inte någonstans. " +
+    "Programmet hämtar aldrig något från Livelox själv."), list);
+  const row = $("m-btns");
+  row.innerHTML = "";
+  row.append(
+    h("span", {class: "llsrc"}, "Skärmbilder: Livelox"),
+    h("button", {class: "big second", onclick: () => api("open_help")}, "Öppna hela guiden"),
+    h("button", {class: "big", onclick: hideModal}, "Stäng"));
+  list.focus();
 }
 function fmtRace(sec) {
   if (sec === null || sec === undefined) return "";
@@ -774,7 +799,12 @@ const PlacingPage = {
     this.left = h("div", {class: "card pcol pleft"},
       h("h2", {}, this.n1 = num(1), "Klistra in sträcktiderna"),
       this.ta, this.ok, this.help, this.h2, this.sel, this.meHelp, this.forget);
-    root.append(h("div", {class: "row grow"}, this.left, this.right));
+    // Guiden syns i högra rutan tills sträcktiderna är inklistrade (skiss B, #34)
+    this.guide = h("div", {class: "card pcol sguide"},
+      h("h2", {}, "Så kopierar du sträcktiderna från Livelox"),
+      h("p", {class: "small"}, "Rutan försvinner när du har klistrat in. Sedan väljer du vilka som syns här."),
+      splitsSteps(250), h("div", {class: "llsrc"}, "Skärmbilder: Livelox"));
+    root.append(h("div", {class: "row grow"}, this.left, this.right, this.guide));
     this.shownId = null;
   },
   update() {
@@ -791,10 +821,13 @@ const PlacingPage = {
         (extra.length ? `<small>${esc(extra.join(" och "))} finns längst ned i listan.</small>` : "");
     } else if (this.ta.value.trim()) {
       this.ok.className = "okline err";
-      this.ok.textContent = "⚠ Hittade inga sträcktider. Kopiera hela tabellen i Livelox, med rubrikerna.";
+      this.ok.textContent = "⚠ Hittade inga sträcktider. Klicka på Table och sedan på kopieringsknappen i Livelox.";
     } else this.ok.textContent = "";
     this.ok.hidden = !this.ok.textContent;
     for (const el of [this.h2, this.sel, this.meHelp, this.right]) el.classList.toggle("dim", !has);
+    this.right.hidden = !has;
+    this.guide.hidden = has;
+    this.help.textContent = has ? "Hur kopierar jag sträcktiderna från Livelox?" : "Visa guiden större";
     this.sel.disabled = !has;
     // Vem är du?
     const key = `${pl.id}|${pl.me}`;
@@ -1887,7 +1920,7 @@ const ChapterSplits = {
     const has = pl.runners.length > 0;
     this.ok.className = "okline" + (has || !this.ta.value.trim() ? "" : " err");
     this.ok.textContent = has ? `✓ ${pl.summary.runners} löpare och ${pl.summary.controls} kontroller hittade`
-      : (this.ta.value.trim() ? "⚠ Hittade inga sträcktider. Kopiera hela tabellen i Livelox, med rubrikerna." : "");
+      : (this.ta.value.trim() ? "⚠ Hittade inga sträcktider. Klicka på Table och sedan på kopieringsknappen i Livelox." : "");
     this.ok.hidden = !this.ok.textContent;
     this.sel.disabled = !has;
     const key = `${pl.id}|${pl.me}`;

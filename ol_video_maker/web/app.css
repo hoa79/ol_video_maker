@@ -336,6 +336,14 @@ kbd{display:inline-block;min-width:30px;padding:3px 9px;border:1px solid var(--g
 /* ---------- placering ---------- */
 .pcol{gap:10px;padding:14px 16px;min-height:0}
 .pcol h2{margin:0}
+.sguide{flex:1;overflow-y:auto}
+.sguide>*{flex:none}
+.sguide .small{margin:-4px 0 0}
+.sguide .llscroll{margin-top:0;overflow:visible}
+.sguide .llstep{margin-bottom:0}
+.sguide .lltext p{font-size:13px;margin:3px 0 0;color:var(--muted)}
+.sguide .llsrc{margin-top:2px}
+@media (max-width:1150px){.sguide .llstep{flex-wrap:wrap}.sguide .lltext{flex-basis:calc(100% - 42px)}.sguide .llpic{max-width:calc(100% - 42px);margin-left:42px}}
 .pleft{width:330px;flex:none;overflow-y:auto}
 textarea.paste{font-family:var(--mono);font-size:10.5px;line-height:1.35;border:1px solid var(--ghostBorder);border-radius:8px;padding:8px;background:#fffdf6;color:#555;resize:none;height:200px;flex:none;white-space:pre;overflow:auto;user-select:text;outline:none}
 textarea.paste.empty{border:2px dashed var(--ghostBorder);font-family:var(--font);font-size:14px;text-align:center;padding-top:22px}
