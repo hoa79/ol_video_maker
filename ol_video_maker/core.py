@@ -642,6 +642,9 @@ def pulse_overlays(b, k: int, H: int, font: Optional[str], bold_font: Optional[s
                     f",drawtext@pzname=fontfile='{_escape_filter_value(font)}'"
                     f":text='{name_txt}':expansion=none"
                     f":fontsize={NAME_FONT * k}:fontcolor={zc}:x={NAME_X * k}"
+                    # Mörk kant så att namnet syns mot skog i samma färg (lager på filmen).
+                    # Inte svart: lagrets colorkey skulle göra kanten genomskinlig.
+                    f":borderw={2 * k}:bordercolor=0x333333"
                     f":y={band_y + CHIP_Y * k}+({CHIP_H * k}-{NAME_FONT * k})/2"
                 )
         if font:

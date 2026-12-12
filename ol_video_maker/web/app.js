@@ -1555,7 +1555,7 @@ const PreviewPage = {
       // Skylten och zonens namn under "slag/min", som i videon (pulse_video.CHIP_*, NAME_*).
       out += `<rect x="${32 * k}" y="${y0 + 134 * k}" width="${62 * k}" height="${26 * k}" rx="${7 * k}" fill="${numCol}"/>`;
       out += `<text x="${63 * k}" y="${y0 + 147 * k}" text-anchor="middle" dominant-baseline="central" style="fill:#141414;font-weight:700;font-size:${Math.max(6, 16 * k)}px">${ZONE_CHIPS[zNow]}</text>`;
-      out += `<text x="${102 * k}" y="${y0 + 147 * k}" dominant-baseline="central" style="fill:${numCol};font-size:${Math.max(6, 17 * k)}px">${ZONE_NAMES[zNow]}</text>`;
+      out += `<text x="${102 * k}" y="${y0 + 147 * k}" dominant-baseline="central" style="fill:${numCol};stroke:#333;stroke-width:${Math.max(1, 2 * k)}px;paint-order:stroke;font-size:${Math.max(6, 17 * k)}px">${ZONE_NAMES[zNow]}</text>`;
     }
     svg.innerHTML = out;
   },
