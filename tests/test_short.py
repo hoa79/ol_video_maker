@@ -133,9 +133,10 @@ class RenderShort(unittest.TestCase):
         self.assertLessEqual(h, MAP_MAX_H); self.assertLess(w, MAP_MAX_W)
         self.assertEqual((w % 2, h % 2), (0, 0))
 
-    def test_white_in_map_is_transparent(self):
-        """#56: det vita i kartan tas bort, så filmen syns igenom (med en svag vit slöja).
-        Kartans linjer (här en svart ruta mitt i) ligger kvar ovanpå filmen."""
+    def test_white_in_map_stays_white(self):
+        """#70: det vita i kartan ska förbli vitt (ljust), även när filmen bakom är mörk eller
+        färgad (här röd). Förut gjordes det vita genomskinligt och blev svart vid natt-OL.
+        Kartans linjer (här en svart ruta mitt i) ligger ovanpå, och filmen anas igenom."""
         white = os.path.join(self.tmp, "vit.mp4")
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
                         "color=c=white:size=400x500:rate=30:duration=10,"
@@ -148,8 +149,8 @@ class RenderShort(unittest.TestCase):
         render_short(job)
         mw, mh = map_size(400, 500)
         x0 = W - MAP_MARGIN - mw
-        r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 8)     # vitt: röd film + slöja
-        self.assertGreater(r, 200); self.assertGreater(g, 50); self.assertLess(g, 150)
+        r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 8)     # vitt: nästan vitt
+        self.assertGreater(r, 220); self.assertGreater(g, 170); self.assertGreater(b, 170)
         # Svarta rutan syns, men hela kartan är lite genomskinlig (MAP_OPACITY): filmen anas.
         r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 2)
         self.assertLess(r, 130); self.assertGreater(r, 40); self.assertLess(g, 80)

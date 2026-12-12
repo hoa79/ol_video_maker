@@ -49,8 +49,8 @@ MAP_EDGE = 80               # så brett kartans kanter tonas ut (px)
 MAP_OPACITY = 0.65           # hela kartan är lite genomskinlig, så att sjöar och öppen mark
                             # inte döljer filmen (simon 2026-12-11)
 MAP_VEIL = 0.35             # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit)
-KEY_SIMILARITY = 0.12       # colorkey: så nära vitt som blir helt genomskinligt
-KEY_BLEND = 0.18            # och mjuk övergång därifrån (inga taggiga kanter)
+# Kartans vita görs INTE genomskinligt (ingen colorkey): i mörk film, t.ex. natt-OL, blev det
+# vita då svart. Hela kartan, även det vita, är MAP_OPACITY ogenomskinlig (#70).
 SHADE_H = 260               # mörk toning nertill bakom källan och förloppet
 SHADE_BAND_H = 560          # högre toning när puls, placering m.m. ligger nertill (#57)
 BAND_H = 180                # fältet för puls, placering, höjd och fart eller klocka (som i
@@ -297,7 +297,7 @@ def _feather(w: int, h: int) -> Tuple[List[float], List[float]]:
 
 def mask_image(w: int, h: int) -> bytes:
     """Grå PGM-bild: vit inne i kartan, mjukt mot svart vid kanterna. Kartans genomskinlighet
-    (efter colorkey) multipliceras med den, så att även färgade ytor tonas ut mot filmen."""
+    multipliceras med den, så att även färgade ytor tonas ut mot filmen."""
     fx, fy = _feather(w, h)
     head = b"P5\n%d %d\n255\n" % (w, h)
     return head + b"".join(bytes(int(255 * MAP_OPACITY * fx[x] * fy[y] + 0.5) for x in range(w))
@@ -423,18 +423,17 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
     chains += [f"[{i_edge}:v]format=gray,{rep}[edge]",
                f"[{i_veil}:v]format=yuva420p,{rep}[veil]",
                f"[{i_shade}:v]format=yuva420p,{rep}[shade]"]
-    # Kartan: skalas till sin ruta och allt vitt görs genomskinligt (colorkey). Sedan tonas
-    # kanterna ut: genomskinligheten multipliceras med en mjuk mask (UX-granskningen av PR 63:
-    # färgade ytor som sjöar slutade annars tvärt vid kanten). Innan inspelningen börjar är
-    # rutan vit = genomskinlig.
+    # Kartan: skalas till sin ruta och läggs ovanpå filmen med MAP_OPACITY. Det vita får vara
+    # kvar (#70): gjordes det genomskinligt blev det svart när filmen är mörk (natt-OL).
+    # Kanterna tonas ut: genomskinligheten multipliceras med en mjuk mask (UX-granskningen av
+    # PR 63). Innan inspelningen börjar är rutan helt genomskinlig.
     mw, mh = layer.map_w, layer.map_h
     mx, my = W - MAP_MARGIN - mw, MAP_TOP
     ll = (f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, str(FPS))}fps={FPS},"
-          f"scale={mw}:{mh}:flags=bicubic,setsar=1,format=rgb24")
+          f"scale={mw}:{mh}:flags=bicubic,setsar=1,format=rgba")
     if ll_delay > 0:
-        ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=white"
-    ll += (f",colorkey=color=0xFFFFFF:similarity={KEY_SIMILARITY}:blend={KEY_BLEND},"
-           f"format=rgba,split[lk1][lk2];[lk2]alphaextract[la];"
+        ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=white@0"
+    ll += (f",split[lk1][lk2];[lk2]alphaextract[la];"
            f"[la][edge]blend=all_mode=multiply:shortest=1[la2];[lk1][la2]alphamerge[ll]")
     chains.append(ll)
     # Förloppet för hela den korta videon: fylls från progress_from till progress_to. Stapeln

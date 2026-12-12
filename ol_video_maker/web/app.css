@@ -396,13 +396,13 @@ textarea.paste::placeholder{color:#a49a80}
 .phone{width:108px;aspect-ratio:9/16;border-radius:10px;border:4px solid #222;background:#000;flex:none;position:relative;overflow:hidden}
 .phc{position:absolute;inset:0;overflow:hidden}
 .phc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-/* Kartan uppe till höger (skiss D2): vitt blir genomskinligt (multiply), mjuka kanter, svag vit slöja. */
+/* Kartan uppe till höger (skiss D2): 65 % ogenomskinlig som i videon, det vita är kvar (#70), mjuka kanter, svag vit slöja. */
 .pll{position:absolute;right:.93%;top:1.56%;width:64.8%;height:45.5%}
 .pll>*{position:absolute;inset:0;width:100%;height:100%;display:block;
   -webkit-mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent),linear-gradient(transparent,#000 6%,#000 94%,transparent);
   -webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent),linear-gradient(transparent,#000 6%,#000 94%,transparent);mask-composite:intersect}
 .pll .pveil{background:rgba(255,255,255,.35)}
-.pll img{object-fit:fill;mix-blend-mode:multiply}
+.pll img{object-fit:fill;opacity:.65}
 .pbot{position:absolute;left:0;right:0;bottom:0;height:13.5%;background:linear-gradient(transparent,rgba(0,0,0,.8));padding:0 4.4%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}
 .plbl{position:absolute;left:5px;top:3px;font-size:7.5px;font-weight:700;color:#fff;background:var(--primary);border-radius:3px;padding:1px 4px;white-space:nowrap}
 .plbl.off{background:#555}
