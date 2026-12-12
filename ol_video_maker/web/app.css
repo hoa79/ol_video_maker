@@ -508,3 +508,34 @@ textarea.paste::placeholder{color:#a49a80}
 .vischips button.on{background:var(--seg);color:var(--primary);font-weight:700;border-color:var(--primary)}
 /* Panelen i steg 4 rullar på en liten skärm, så att rutans reglage alltid går att nå. */
 .row.fit>.panel{max-height:100%;overflow-y:auto;padding-bottom:2px}
+
+/* ---------- lågt fönster (#74): steg 1 och 4 tätare så att allt får plats ---------- */
+/* Bara när fönstret är lågt (t.ex. bärbar dator med 125/150 % skalning). Filmbilden
+   hamnar till vänster om filnamnet och knappen, hastighetsrutan blir kortare. */
+@media (max-height:940px){
+  .pick{display:grid;grid-template-columns:minmax(150px,40%) minmax(0,1fr);justify-items:start;column-gap:16px;row-gap:8px;align-content:start;padding:14px 16px}
+  .pick>h2{grid-column:1/-1}
+  .pick>.thumb,.pick>.empty{grid-column:1;grid-row:2/span 4;width:100%;height:auto;aspect-ratio:16/9;align-self:start;min-height:0}
+  .pick>.okline{width:100%}
+  .pick>.okline,.pick>div:not(.fart):not(.thumb):not(.empty),.pick>p,.pick>a{grid-column:2}
+  .pick>.fart{grid-column:1/-1;grid-row:6;justify-self:stretch;margin:2px 0 0;padding:8px 12px;display:grid;grid-template-columns:auto 1fr;column-gap:14px;align-items:center}
+  .fart h3{grid-column:1/-1}
+  .fart .gissa{grid-column:1/-1}
+  .fart .seg{margin:6px 0 4px;min-width:250px}
+  .fart .seg button{padding:5px 0;font-size:14px}
+  .fart p{grid-column:1/-1}
+  .undercard{margin-top:12px;padding:12px 16px;gap:6px}
+  .uopt{padding:7px 10px}
+  .panel{gap:10px}
+  .panel .box{padding:11px 14px}
+}
+@media (max-height:700px){
+  h1{font-size:20px;margin:2px 0 2px}
+  .lead{font-size:13.5px;margin-bottom:8px}
+  .fart p{display:none}
+  .usub{display:none}
+}
+/* Mellanhöga fönster: samma utseende som förut, bara filmbilderna i steg 1 krymper. */
+@media (min-height:941px) and (max-height:1100px){
+  .pick>.thumb,.pick>.empty{height:clamp(84px,calc(100vh - 840px),220px)}
+}
