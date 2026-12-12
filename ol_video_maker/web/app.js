@@ -747,7 +747,8 @@ function splitsHelp() {
   body.innerHTML = "";
   const list = splitsSteps(330);
   body.append(h("p", {class: "llintro"},
-    "Programmet läser tabellen du kopierar. Den sparas bara här på din dator och skickas inte någonstans."), list);
+    "Programmet läser tabellen du kopierar. Den sparas bara här på din dator och skickas inte någonstans. " +
+    "Programmet hämtar aldrig något från Livelox själv."), list);
   const row = $("m-btns");
   row.innerHTML = "";
   row.append(
