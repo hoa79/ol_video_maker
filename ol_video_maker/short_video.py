@@ -55,7 +55,6 @@ BAND_H = 180                # fältet för puls, placering, höjd och fart eller
 BAND_ZOOM = 1.5             # den vanliga videon) ritas 720 px brett och förstoras 1,5 gånger,
 BAND_SRC_W = 720            # så att texten blir läsbar på mobilen
 BAND_OUT_H = 270
-BAND_KEY = (0.06, 0.12)     # colorkey mot svart: bakgrunden blir genomskinlig, mörka fält halvt
 SHADE_MAX = 0.8             # så mörk den är längst ner
 BOTTOM_Y = H - 180          # överkanten på området där källan och förloppet står
 BAR_H = 12
@@ -350,52 +349,16 @@ def _band_chain(job: ShortJob, start: float, length: float,
                 fonts: Tuple[Optional[str], Optional[str]], cmd: List[str],
                 tmpdir: Optional[str]) -> Optional[Tuple[List[str]]]:
     """Lägger till inputs i cmd och returnerar filterkedjorna som skapar [band] (W x BAND_OUT_H,
-    genomskinlig bakgrund), eller None om inget är valt under videon."""
-    if not any(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock)):
+    genomskinlig bakgrund), eller None om inget är valt under videon. Samma lager som när
+    fältet flyttas i den vanliga videon (layers.py, #29)."""
+    from .layers import active_kind, band_layer
+    kind = active_kind(job)
+    if kind is None:
         return None
     if tmpdir is None:
         tmpdir = tempfile.mkdtemp(prefix="olvm_kort_band_")
-    os.makedirs(tmpdir, exist_ok=True)
-    font, bold_font = fonts
-    # Duken: placeringen ritas med ASS-undertexter i Full HD-koordinater (1920 x 1080) och
-    # beskärs sedan; de andra ritas direkt i ett fält som är BAND_H högt.
-    cw, ch = (1920, 1080) if job.placing is not None else (BAND_SRC_W, BAND_H)
-    i_canvas = cmd.count("-i")
-    cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", f"color=c=black:s={cw}x{ch}:r={FPS}"]
-    first = cmd.count("-i")
-    chains: List[str] = []
-    ov = ""
-    if job.pulse is not None:
-        from .core import pulse_overlays
-        from .pulse_video import build_band
-        b = build_band(job.pulse, tmpdir, 1, BAND_SRC_W, ch, start, length, first, fps=FPS)
-        cmd += b.inputs
-        chains += b.chains
-        ov = pulse_overlays(b, 1, ch, font, bold_font)
-    elif job.placing is not None:
-        from .placing_video import build_band as build_placing
-        b = build_placing(job.placing, tmpdir, 1, BAND_SRC_W, start, length, first, (font, bold_font),
-                          _escape_filter_value)
-        cmd += b.inputs
-        chains += b.chains
-        ov = b.overlays
-    elif job.terrain is not None:
-        from .terrain_video import build_band as build_terrain
-        b = build_terrain(job.terrain, tmpdir, 1, BAND_SRC_W, ch, start, length, first, (font, bold_font),
-                          _escape_filter_value, fps=FPS)
-        cmd += b.inputs
-        chains += b.chains
-        ov = b.overlays
-    else:
-        from .clock_video import build_clock
-        b = build_clock(job.clock, tmpdir, 1, start, length, first, (font, bold_font),
-                        _escape_filter_value, fps=FPS, box_w=BAND_SRC_W, out_h=ch)
-        cmd += b.inputs
-        chains += b.chains
-        ov = b.overlays
-    sim, blend = BAND_KEY
-    chains.append(f"[{i_canvas}:v]format=yuv420p{ov},crop={BAND_SRC_W}:{BAND_H}:0:{ch - BAND_H},"
-                  f"scale={W}:{BAND_OUT_H}:flags=bicubic,format=rgb24,colorkey=color=0x000000:similarity={sim}:blend={blend}[band]")
+    chains, _ = band_layer(job, kind, 1, BAND_SRC_W, W, BAND_OUT_H, start, length, FPS, fonts,
+                           cmd, tmpdir, _escape_filter_value, label="band")
     return (chains,)
 
 

@@ -1,0 +1,120 @@
+"""Flyttbart fält (#29): puls, placering, höjd och fart eller klocka som lager ovanpå videon."""
+import os
+import shutil
+import tempfile
+import unittest
+
+from ol_video_maker.clock_video import ClockTrack
+from ol_video_maker.core import Job, MediaInfo, build_plan, render
+from ol_video_maker.fitfile import HeartRate
+from ol_video_maker.layers import (BAND_H, MAX_H, MIN_H, MIN_SRC_W, Box, active_kind,
+                                   default_box)
+from ol_video_maker.pulse_video import PulseTrack
+
+from test_render import HAVE_FFMPEG, make_clip, pixel
+
+
+class BoxTest(unittest.TestCase):
+    def test_default_is_under_the_film(self):
+        self.assertEqual(default_box(640), Box(0, 900, 1280, 180))
+        self.assertEqual(default_box(640).src_w, 1280)
+
+    def test_clamped_inside_picture(self):
+        b = Box(1800, 1050, 600, 150).clamped()
+        self.assertEqual((b.x + b.w, b.y + b.h), (1920, 1080))
+        b = Box(-50, -20, 600, 150).clamped()
+        self.assertEqual((b.x, b.y), (0, 0))
+
+    def test_height_limits(self):
+        self.assertEqual(Box(0, 0, 1900, 10).clamped().h, MIN_H)
+        self.assertEqual(Box(0, 0, 1920, 2000).clamped().h, MAX_H)
+
+    def test_narrow_box_still_drawable(self):
+        # En för smal ruta görs bredare (eller lägre), så att siffran och kurvan får plats.
+        b = Box(0, 0, 100, 180).clamped()
+        self.assertGreaterEqual(b.src_w, MIN_SRC_W)
+        self.assertGreaterEqual(b.w * BAND_H / b.h, MIN_SRC_W - 1)
+
+    def test_src_w_keeps_shape(self):
+        # Dubbelt så hög ruta = allt dubbelt så stort, så duken blir hälften så bred.
+        self.assertEqual(Box(0, 0, 1280, 360).src_w, 640)
+        self.assertEqual(Box(0, 0, 1280, 180).src_w, 1280)
+
+    def test_from_dict(self):
+        self.assertEqual(Box.from_dict({"x": 10.4, "y": "20", "w": 900, "h": 150}),
+                         Box(10, 20, 900, 150))
+        self.assertIsNone(Box.from_dict({"x": 1}))
+        self.assertIsNone(Box.from_dict({"x": "a", "y": 0, "w": 1, "h": 1}))
+        self.assertIsNone(Box.from_dict(None))
+
+
+class PlanTest(unittest.TestCase):
+    def _job(self, **kw):
+        hr = HeartRate([float(s) for s in range(20)], [150] * 20)
+        return Job(["hc.mp4"], "ll.mp4", "ut.mp4", lead_in=0, end_time=5.0,
+                   pulse=PulseTrack(hr, offset=0), **kw)
+
+    def _plan(self, job):
+        return build_plan(job, [MediaInfo("hc.mp4", 10.0, 1280, 720, True)],
+                          MediaInfo("ll.mp4", 10.0, 640, 360, False), "libx264")
+
+    def test_no_box_is_like_before(self):
+        plan = self._plan(self._job())
+        graph = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+        self.assertNotIn("colorkey", graph)
+        self.assertTrue(plan.pulse_drawn)
+
+    def test_box_makes_transparent_layer(self):
+        plan = self._plan(self._job(boxes={"pulse": Box(40, 200, 900, 150)}))
+        graph = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+        self.assertIn("colorkey=color=0x000000", graph)
+        self.assertIn("[vis]overlay=x=40:y=200", graph)
+        self.assertIn("scale=900:150", graph)
+        self.assertTrue(plan.pulse_drawn)
+        # Headcam-filmen får hela höjden (inget fält reserverat under den).
+        self.assertIn("scale=1280:1080", graph)
+
+    def test_box_for_other_kind_is_ignored(self):
+        plan = self._plan(self._job(boxes={"clock": Box(40, 200, 900, 150)}))
+        graph = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+        self.assertNotIn("colorkey", graph)
+
+    def test_4k_scales_box(self):
+        plan = self._plan(self._job(scale=2, boxes={"pulse": Box(40, 200, 900, 150)}))
+        graph = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+        self.assertIn("[vis]overlay=x=80:y=400", graph)
+        self.assertIn("scale=1800:300", graph)
+
+    def test_active_kind(self):
+        self.assertEqual(active_kind(self._job()), "pulse")
+        self.assertIsNone(active_kind(Job(["a"], "b", "c")))
+
+
+@unittest.skipUnless(HAVE_FFMPEG, "ffmpeg saknas")
+class RenderTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.hc = os.path.join(self.tmp, "hc.mp4")
+        self.ll = os.path.join(self.tmp, "ll.mp4")
+        make_clip(self.hc, 3, "1280x720", color_src="color=c=0x3c8c3c")
+        make_clip(self.ll, 3, "640x360", color_src="color=c=white", audio=False)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_clock_layer_over_film_is_transparent(self):
+        out = os.path.join(self.tmp, "ut.mp4")
+        # Klockan överst i filmen: filmen (grön) syns runt siffrorna, ingen svart ruta.
+        render(Job([self.hc], self.ll, out, lead_in=0, end_time=2.0,
+                   clock=ClockTrack(race_start=0.0), boxes={"clock": Box(0, 300, 900, 180)}))
+        r, g, b = pixel(out, 1.0, 860, 310)     # inne i rutan, där inget ritas
+        self.assertTrue(g > 100 and r < 100, (r, g, b))
+        # Stoppurets grå ring syns i rutan.
+        r, g, b = pixel(out, 1.0, 52, 300 + 100)
+        self.assertGreater(r, 80)
+        # Fältet under filmen är tomt (svart): klockan ligger inte där längre.
+        self.assertLess(sum(pixel(out, 1.0, 52, 900 + 100)), 120)
+
+
+if __name__ == "__main__":
+    unittest.main()

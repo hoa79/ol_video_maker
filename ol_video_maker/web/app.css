@@ -485,3 +485,26 @@ textarea.paste::placeholder{color:#a49a80}
 .fart .seg{margin:8px 0 6px;max-width:330px}
 .fart .seg button{font-size:15px;padding:8px 0}
 .fart p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
+
+/* ---------- steg 4: flyttbart fält (#29) ---------- */
+.frame .visbox{position:absolute;border:2px dashed rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.5);border-radius:3px;cursor:move;touch-action:none}
+.frame .visbox:hover,.frame .visbox.dragging{border-color:#fff;border-style:solid}
+.frame .visbox i{position:absolute;width:12px;height:12px;background:#fff;border:2px solid var(--primary);border-radius:3px}
+.frame .visbox i[data-d=nw]{left:-7px;top:-7px;cursor:nwse-resize}
+.frame .visbox i[data-d=ne]{right:-7px;top:-7px;cursor:nesw-resize}
+.frame .visbox i[data-d=sw]{left:-7px;bottom:-7px;cursor:nesw-resize}
+.frame .visbox i[data-d=se]{right:-7px;bottom:-7px;cursor:nwse-resize}
+.frame .visbox i[data-d=e]{right:-7px;top:calc(50% - 6px);cursor:ew-resize}
+.frame .visbox i[data-d=s]{bottom:-7px;left:calc(50% - 6px);cursor:ns-resize}
+.frame .vguide{position:absolute;background:#ff3fb4;pointer-events:none}
+.frame .vguide.x{top:0;bottom:0;width:2px}
+.frame .vguide.y{left:0;right:0;height:2px}
+.visbox-panel .vishint{font-size:12.5px;margin:0 0 4px}
+.visrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:2px}
+.visrow span{width:42px;flex:none}
+.visrow input{flex:1}
+.vischips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}
+.vischips button{font-size:12px;padding:4px 8px;border-radius:7px;border:1px solid var(--ghostBorder);background:var(--ghost);color:var(--ghostText)}
+.vischips button.on{background:var(--seg);color:var(--primary);font-weight:700;border-color:var(--primary)}
+/* Panelen i steg 4 rullar på en liten skärm, så att rutans reglage alltid går att nå. */
+.row.fit>.panel{max-height:100%;overflow-y:auto;padding-bottom:2px}

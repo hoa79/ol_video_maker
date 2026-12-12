@@ -28,9 +28,10 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Tuple
 
 if TYPE_CHECKING:  # pragma: no cover
+    from .layers import Box
     from .placing_video import PlacingTrack
     from .pulse_video import PulseTrack
     from .terrain_video import TerrainTrack
@@ -468,6 +469,10 @@ class Job:
     # Bildfrekvens i videon, t.ex. "30000/1001". None = samma som kameran. Färre bilder per
     # sekund i 4K gör videon klart snabbare att skapa (se half_fps).
     fps: Optional[str] = None
+    # Var puls, placering, höjd och fart eller klocka ligger (#29): "pulse" -> Box i Full HD-
+    # pixlar (layers.py). Saknas den valda saken här ligger fältet under filmen som förut.
+    # En post per sak, så att flera lager samtidigt (#67) kan läggas till senare.
+    boxes: Dict[str, "Box"] = field(default_factory=dict)
 
 
 def _fps_value(fps: str) -> float:
@@ -702,12 +707,30 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
 
     hc_box_w = W - lw
     ll_x = hc_box_w
+    # Flyttat lager (#29): puls, placering m.m. ritas genomskinligt i den ruta som användaren
+    # valt, ovanpå videon. Headcam-filmen får då hela höjden.
+    from .layers import active_kind, band_layer, overlay_xy
+    kind = active_kind(job)
+    box = job.boxes.get(kind) if kind else None
+    layer_chains: List[str] = []
+    layer_xy = None
+    if box is not None:
+        box = box.clamped()
+        lx, ly, ow, oh = overlay_xy(box, k)
+        if tmpdir is None:
+            tmpdir = tempfile.mkdtemp(prefix="olvm_lager_")
+            temp_files.append(tmpdir)
+        layer_chains, _tmp = band_layer(job, kind, k, box.src_w, ow, oh, start, duration,
+                                        out_fps, (font, bold_font), cmd, tmpdir,
+                                        _escape_filter_value, label="vis", shadow=True)
+        temp_files += _tmp
+        layer_xy = (lx, ly)
     # Med puls: headcam-bilden får plats ovanför pulsbandet längst ner, så bandet aldrig
     # täcker filmen. En 16:9-film hamnar på samma ställe som utan puls.
     band = None
     pband = None
     hc_box_h = H
-    if job.placing is not None:
+    if job.placing is not None and box is None:
         from .placing_video import BAND_H as PBAND_H, build_band as build_placing
         hc_box_h = H - PBAND_H * k
         if tmpdir is None:
@@ -717,7 +740,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         pband = build_placing(job.placing, tmpdir, k, hc_box_w // k, start, duration, first,
                               (font, bold_font), _escape_filter_value)
         cmd += pband.inputs
-    if job.pulse is not None:
+    if job.pulse is not None and box is None:
         from .pulse_video import BAND_H, build_band
         hc_box_h = H - BAND_H * k
         if tmpdir is None:
@@ -728,7 +751,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
                           fps=out_fps)
         cmd += band.inputs
     tband = None
-    if job.terrain is not None:
+    if job.terrain is not None and box is None:
         from .terrain_video import BAND_H as TBAND_H, build_band as build_terrain
         hc_box_h = H - TBAND_H * k
         if tmpdir is None:
@@ -739,7 +762,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
                               (font, bold_font), _escape_filter_value, fps=out_fps)
         cmd += tband.inputs
     clock = None
-    if job.clock is not None:
+    if job.clock is not None and box is None:
         from .clock_video import BAND_H as CBAND_H, build_clock
         hc_box_h = H - CBAND_H * k
         if tmpdir is None:
@@ -834,6 +857,13 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         overlay += clock.overlays
         chains += clock.chains
         clock_drawn = True
+    if layer_xy is not None:
+        chains += layer_chains
+        overlay += f"[lay];[lay][vis]overlay=x={layer_xy[0]}:y={layer_xy[1]}:format=auto"
+        pulse_drawn = kind == "pulse"
+        placing_drawn = kind == "placing"
+        terrain_drawn = kind == "terrain"
+        clock_drawn = kind == "clock"
     overlay += ",format=yuv420p[v]"
     filtergraph = ";".join(chains + [hc_chain, ll_chain, overlay])
 
