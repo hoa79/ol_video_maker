@@ -1674,13 +1674,16 @@ const CreatePage = {
         h("span", {class: `fico ${c.icon}`}), h("div", {}, h("b", {}, c.name), sub), h("span", {class: "radio"}));
       return {...c, el, sub};
     });
-    // "Fler val för 4K": en dold kryssruta för halva bildfrekvensen (snabbare att skapa).
-    this.moreOpen = !!S.fast4k;
-    this.moreLink = h("a", {href: "#", onclick: (e) => { e.preventDefault(); this.moreOpen = !this.moreOpen; this.update(); }});
-    this.fastBox = h("input", {type: "checkbox", onchange: () => api("set_fast", {on: this.fastBox.checked})});
-    this.fastTitle = h("b"); this.fastText = h("span");
-    this.more = h("div", {class: "more4k"}, this.moreLink,
-      this.fastPanel = h("label", {class: "fastbox"}, this.fastBox, h("span", {}, this.fastTitle, h("br"), this.fastText)));
+    // 4K: två val under kortet (skiss A, #64): kamerans bildfrekvens eller halva (snabbare).
+    const fpsOpt = (fast) => {
+      const t = h("span");
+      const el = h("button", {class: "fopt", role: "radio", onclick: () => api("set_fast", {on: fast})},
+        h("span", {class: "radio"}), h("div", {}, h("b", {}, fast ? "Snabbare" : "Mjukast"), t));
+      return {el, t};
+    };
+    this.fpsSmooth = fpsOpt(false); this.fpsFast = fpsOpt(true);
+    this.fastNote = h("div", {class: "fpsnote"}, "Snabbare: rörelserna blir lite mindre mjuka och filen mindre.");
+    this.more = h("div", {class: "fps4k", role: "radiogroup", "aria-label": "Bilder per sekund i 4K"}, this.fpsSmooth.el, this.fpsFast.el, this.fastNote);
     // Reels: bitarna som är med (förslaget), och en knapp för att ändra dem.
     this.phone = makePhone();
     this.strip = h("div", {class: "cliptl"}); this.marks = h("div", {class: "tlmarks"});
@@ -1768,16 +1771,17 @@ const CreatePage = {
         (est ? nb(`tar ${fmtEstimate(est)}`) : (S.benchRunning ? "beräknar tid…" : "&nbsp;"));
     }
     this.more.hidden = !(S.quality === 2 && S.canFast);
-    this.moreLink.textContent = this.moreOpen ? "Färre val ▴" : "Fler val för 4K ▸";
-    this.fastPanel.hidden = !this.moreOpen;
-    this.fastBox.checked = !!S.fast4k;
-    this.fastBox.disabled = S.running;
-    this.fastTitle.textContent = `Snabbare (${S.fpsFast || 30} bilder per sekund)`;
     const e2 = S.estimates["2"], e2f = S.estimates["2f"];
-    // Jämför bara när tiderna skiljer sig (annars "under 1 minut i stället för under 1 minut", #37).
-    const t2f = e2f !== null ? fmtEstimate(e2f) : null, t2 = e2 !== null ? fmtEstimate(e2).replace(/^ca /, "") : null;
-    this.fastText.textContent = "Rörelserna blir lite mindre mjuka och filen mindre." +
-      (t2f && t2 && t2f.replace(/^ca /, "") !== t2 ? ` Tar ${t2f} i stället för ${t2}.` : "");
+    // Tiden bryts aldrig mitt i ("tar ca / 25 min"), bara vid "·" (som i korten, #31).
+    const nb = (t) => `<span class="nw">${esc(t)}</span>`;
+    const tid = (e) => e ? " · " + nb(`tar ${fmtEstimate(e)}`) : "";
+    this.fpsSmooth.t.innerHTML = nb(`${S.fpsCam || 60} bilder per sekund`) + tid(e2);
+    this.fpsFast.t.innerHTML = nb(`${S.fpsFast || 30} bilder per sekund`) + tid(e2f);
+    for (const [o, on] of [[this.fpsSmooth, !S.fast4k], [this.fpsFast, !!S.fast4k]]) {
+      o.el.className = "fopt" + (on ? " on" : "");
+      o.el.setAttribute("aria-checked", on ? "true" : "false");
+      o.el.disabled = S.running;
+    }
     // Reels: steget "Bitar" kommer in som nummer 2, och de andra flyttar ett steg.
     this.bits.hidden = !reels;
     this.nSave.textContent = reels ? 3 : 2;
