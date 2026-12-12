@@ -1631,9 +1631,17 @@ def work_area() -> Optional[Tuple[int, int, int, int]]:
         try:
             dpi = int(ctypes.windll.user32.GetDpiForSystem())  # type: ignore[attr-defined]
         except Exception:
-            hdc = ctypes.windll.user32.GetDC(None)  # type: ignore[attr-defined]
-            dpi = int(ctypes.windll.gdi32.GetDeviceCaps(hdc, 88))  # type: ignore[attr-defined]  # LOGPIXELSX
-            ctypes.windll.user32.ReleaseDC(None, hdc)  # type: ignore[attr-defined]
+            # Äldre Windows 10 utan GetDpiForSystem. HDC är en pekare: ange typerna så att
+            # den inte kortas till 32 bitar i 64-bitars Python.
+            user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32  # type: ignore[attr-defined]
+            user32.GetDC.restype = ctypes.c_void_p
+            user32.GetDC.argtypes = [ctypes.c_void_p]
+            gdi32.GetDeviceCaps.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            hdc = user32.GetDC(None)
+            dpi = int(gdi32.GetDeviceCaps(hdc, 88)) if hdc else 96  # LOGPIXELSX
+            if hdc:
+                user32.ReleaseDC(None, hdc)
         scale = (dpi or 96) / 96.0
         return (int(rect.left / scale), int(rect.top / scale),
                 int((rect.right - rect.left) / scale), int((rect.bottom - rect.top) / scale))
