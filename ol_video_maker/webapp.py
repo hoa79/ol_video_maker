@@ -1609,6 +1609,55 @@ def _profile_dir() -> str:
     return os.path.join(base, "OL Video Maker", "fonster")
 
 
+# Fönstrets storlek vid start (i Windows "skalade" punkter, samma mått som --window-size).
+WIN_W, WIN_H = 1280, 860        # om skärmens storlek inte går att läsa
+WIN_MAX_W, WIN_MAX_H = 1360, 1040
+WIN_MIN_W, WIN_MIN_H = 1150, 720  # mindre skärm än så: starta maximerat
+
+
+def work_area() -> Optional[Tuple[int, int, int, int]]:
+    """Skärmytan utan aktivitetsfältet (vänster, överst, bredd, höjd) i skalade punkter.
+
+    Bara Windows; annars None. Processen är DPI-medveten (_dpi_aware), så Windows svarar
+    i riktiga pixlar och vi delar med skalningen (125 % = 1,25)."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        rect = wintypes.RECT()
+        if not ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(rect), 0):  # type: ignore[attr-defined]
+            return None
+        try:
+            dpi = int(ctypes.windll.user32.GetDpiForSystem())  # type: ignore[attr-defined]
+        except Exception:
+            hdc = ctypes.windll.user32.GetDC(None)  # type: ignore[attr-defined]
+            dpi = int(ctypes.windll.gdi32.GetDeviceCaps(hdc, 88))  # type: ignore[attr-defined]  # LOGPIXELSX
+            ctypes.windll.user32.ReleaseDC(None, hdc)  # type: ignore[attr-defined]
+        scale = (dpi or 96) / 96.0
+        return (int(rect.left / scale), int(rect.top / scale),
+                int((rect.right - rect.left) / scale), int((rect.bottom - rect.top) / scale))
+    except Exception:
+        return None
+
+
+def window_args(area: Optional[Tuple[int, int, int, int]]) -> List[str]:
+    """Storlek och plats för appfönstret så att det får plats på skärmen (#74).
+
+    Fönstret blir så högt som skärmen tillåter (stegen behöver höjden), högst
+    WIN_MAX_W × WIN_MAX_H, och hamnar mitt på skärmen. På en liten skärm (t.ex. bärbar
+    dator med 150 % skalning) startar fönstret maximerat."""
+    if not area:
+        return [f"--window-size={WIN_W},{WIN_H}"]
+    left, top, aw, ah = area
+    w, h = min(WIN_MAX_W, aw), min(WIN_MAX_H, ah)
+    args = [f"--window-size={w},{h}",
+            f"--window-position={left + (aw - w) // 2},{top + (ah - h) // 2}"]
+    if aw < WIN_MIN_W or ah < WIN_MIN_H:
+        args.append("--start-maximized")
+    return args
+
+
 def open_window(url: str) -> Optional[subprocess.Popen]:
     """Öppna sidan i ett eget appfönster (utan adressfält och flikar)."""
     browser = find_browser()
@@ -1616,7 +1665,7 @@ def open_window(url: str) -> Optional[subprocess.Popen]:
         args = [browser, f"--app={url}", f"--user-data-dir={_profile_dir()}",
                 "--no-first-run", "--no-default-browser-check", "--disable-sync",
                 "--disable-extensions", "--disable-features=Translate,msEdgeSidebarV2",
-                "--window-size=1280,860", "--lang=sv",
+                *window_args(work_area()), "--lang=sv",
                 # Fortsätt visa förloppet även när fönstret är minimerat eller dolt.
                 "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                 "--disable-backgrounding-occluded-windows"]
