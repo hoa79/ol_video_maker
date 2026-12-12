@@ -302,20 +302,27 @@ och klicka på **Skapa videon** igen.
 ### Visa placeringen under loppet
 
 1. Välj **Placering** under **Under videon** i steg 1 och klicka på **Nästa**.
-2. Öppna loppet i Livelox, välj din klass och öppna sträcktiderna (**Split times**).
-3. Markera hela tabellen med musen, från rubriken **Pl** till sista raden, och kopiera med
-   **Ctrl + C**.
-4. **1 Klistra in sträcktiderna:** Klicka i rutan i programmet och klistra in med **Ctrl + V**.
+2. Öppna loppet i Livelox och välj din klass. Programmet visar samma steg i högra rutan
+   tills du har klistrat in.
+3. Klicka på **Table** överst till höger. Då visas sträcktiderna som en tabell.
+
+    ![Menyn överst i Livelox med Table och kopieringsknappen](livelox_tabell.png)
+
+    *Skärmbild: Livelox.*
+
+4. Klicka på kopieringsknappen på rad 2, bredvid **Times** (se bilden ovan). Hela tabellen
+   kopieras. Du behöver inte markera något.
+5. **1 Klistra in sträcktiderna:** Klicka i rutan i programmet och klistra in med **Ctrl + V**.
    Programmet skriver hur många löpare och kontroller det hittade.
-5. **2 Vem är du?** Välj ditt namn i listan. Programmet minns namnet till nästa gång (klicka på
+6. **2 Vem är du?** Välj ditt namn i listan. Programmet minns namnet till nästa gång (klicka på
    **Glöm mitt namn** för att ta bort det). Är du inte med, eller vill du ha mer plats för
    linjen? Välj **Ingen, visa bara linjen**. Då visas ingen stor placeringssiffra.
-6. **3 Välj vilka som syns:** Kryssa i upp till 8 löpare (du räknas med). Snabbknapparna
+7. **3 Välj vilka som syns:** Kryssa i upp till 8 löpare (du räknas med). Snabbknapparna
    **Topp 5 + du**, **Närmast dig** och **Din klubb** fyller i listan åt dig. Kolumnen längst
    till höger visar hur namnet skrivs i videon, till exempel **Anna B.**
-7. Kryssa i **De jag visar med namn vet om det och tycker att det är okej** bara om du har
+8. Kryssa i **De jag visar med namn vet om det och tycker att det är okej** bara om du har
    frågat dem. Annars visas de andra bara med placering, utan namn.
-8. Klicka på **Nästa** och fortsätt med steg 2.
+9. Klicka på **Nästa** och fortsätt med steg 2.
 
 Felstämplade löpare skrivs aldrig ut som felstämplade i videon. Pricken tonas bara bort vid
 kontrollen som saknas. Löpare som inte startade går inte att välja. Sträcktiderna sparas bara
