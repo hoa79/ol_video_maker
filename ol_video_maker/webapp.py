@@ -281,7 +281,7 @@ class State:
         self.output = ""
         self.quality = 1  # 1 = Full HD, 2 = 4K, 3 = kort video för mobilen (Reels)
         self.short_output: Optional[str] = None  # None = bredvid videon, som OL-video_kort.mp4
-        # 4K görs med kamerans bildfrekvens. "Snabbare" under "Fler val för 4K" ger halva
+        # 4K görs med kamerans bildfrekvens. "Snabbare" under 4K-kortet ger halva
         # (t.ex. 30 i stället för 60 bilder/s), som går mycket snabbare att skapa.
         self.fast4k = False
         # Hur snabbt datorn skapar video (sekunder video per sekund) i Full HD (1) och 4K (2),
