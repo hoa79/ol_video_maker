@@ -47,7 +47,7 @@ MAP_MARGIN = 10             # avstånd till högerkanten
 MAP_TOP = 30                # avstånd till överkanten
 MAP_EDGE = 80               # så brett kartans kanter tonas ut (px)
 MAP_OPACITY = 0.65           # hela kartan är lite genomskinlig, så att sjöar och öppen mark
-                            # inte döljer filmen (simon 2026-12-11)
+                            # inte döljer filmen (utvecklarna 2026-12-11)
 MAP_VEIL = 0.35             # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit) i ljus film
 # I mörk film (natt-OL) skulle kartans genomskinliga vita bli svart (#70). Därför mäts hur
 # ljus filmen är i varje bit, och slöjan blir starkare ju mörkare filmen är: VEIL_DARK när

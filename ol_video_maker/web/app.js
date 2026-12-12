@@ -720,7 +720,7 @@ function terrainStrip(ter) {
 }
 
 // --- 1b. Placering (bara om man valt Placering under videon) ---
-// Simons skärmbild av Livelox-menyn (inga namn). Ringarna visar var man klickar.
+// Skärmbild av Livelox-menyn (inga namn). Ringarna visar var man klickar.
 const LL_MENU = (ring, w) => `<img src="/static/livelox/tabell.png" width="${w}" alt="Menyn överst i Livelox med Table och kopieringsknappen">` +
   `<span class="ring" style="${ring}"></span>`;
 const SPLIT_GUIDE = [

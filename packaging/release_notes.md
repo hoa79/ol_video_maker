@@ -1,6 +1,22 @@
-## Nyheter i version 1.0
+## Nyheter i version 1.1
 
-Det här är den första färdiga versionen av OL Video Maker. Tidigare versioner var
+1. **Flytta fältet i videon:** puls, placering, höjd och fart eller klocka kan ligga var
+   du vill i videon, ovanpå filmen. I steg 4 drar du rutan dit du vill ha den och ändrar
+   storleken, eller väljer **Nertill**, **Uppe vänster** eller **Uppe höger**.
+2. **Snabbare 4K:** en 4K-video med placering går mycket fortare att skapa. Under
+   4K-kortet i steg 5 väljer du **Mjukast** eller **Snabbare**. Snabbare går ungefär en
+   tredjedel fortare, men rörelserna blir lite mindre mjuka.
+3. **Guide för sträcktiderna:** i placeringssteget visar programmet med bilder hur du
+   kopierar sträcktiderna i Livelox (**Table** och sedan kopieringsknappen).
+4. **Fönstret får plats på skärmen:** programmets fönster anpassas efter skärmen när det
+   startar, så att allt syns även på mindre bärbara datorer.
+5. **Vit karta i Reels även på natt-OL:** kartans vita blir ljust även när filmen är mörk.
+6. **Rättat:** Livelox inspelad i 4x fart kunde krascha med vissa GoPro-filmer. Den korta
+   videon (Reels) startar också snabbare.
+
+## Från version 1.0
+
+Version 1.0 var den första färdiga versionen av OL Video Maker. Tidigare versioner var
 betaversioner (provversioner).
 
 1. **Spela in Livelox snabbare:** du kan spela in Livelox i 4x fart, så går inspelningen
