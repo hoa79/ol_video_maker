@@ -2,8 +2,8 @@
 
 Under headcam-bilden, i det svarta fältet, visas hela loppets pulskurva. Till vänster står
 pulsen nu i stora siffror. Ett rött hjärta åker längs kurvan vid aktuell tid och slår i samma
-takt som pulsen (159 slag/min = 159 slag per minut). Kurvan till vänster om hjärtat är röd
-(det man har sprungit), till höger grå (det som är kvar).
+takt som pulsen (159 slag/min = 159 slag per minut). Ytan under kurvan till vänster om hjärtat
+är färgad (det man har sprungit, vit linje överst), till höger grå (det som är kvar).
 
 Allt ritas av ffmpeg:
 - Två bilder av kurvan (röd och grå) ritas här i Python som PPM, utan extra bibliotek.
@@ -13,7 +13,8 @@ Allt ritas av ffmpeg:
 
 Pulszoner (issue #30, design A "kurvan färgas efter zon"): om klockfilen har zongränser (eller
 en maxpuls) får den sprungna kurvan och siffran zonens färg, och en skylt "ZON 4" med zonens
-namn står bredvid siffran. Kurvan börjar då längre till höger så att skylten får plats.
+namn står under "slag/min" (december 2026: hela ytan under kurvan har zonens färg, som höjd och fart, och
+maxpulsen visas inte längre). Kurvan har samma ruta som höjd och fart, så att de linjerar.
 Skylten är en PAM-bild med rundade hörn (en rad per zon, beskärs med crop). Kurvans färg och
 skylten använder samma zonföljd (zone_series, med fördröjning), så de byter zon samtidigt
 (issue #48). Före första pulsvärdet syns ingen skylt.
@@ -31,8 +32,9 @@ from .fitfile import HeartRate, zone_of
 BAND_H = 180          # pulsbandets höjd i Full HD-pixlar (svarta fältet under en 16:9-headcam)
 SS = 2                # kurvan ritas i dubbel storlek och skalas ner (mjuka kanter)
 RED = (255, 90, 106)
-RED_FILL = (52, 12, 18)
-GREY_LINE = (110, 110, 110)
+WHITE = (255, 255, 255)
+GREY_FILL = (42, 42, 42)     # det som är kvar: grå yta och grå linje (som höjd och fart)
+GREY_LINE = (102, 102, 102)
 BEAT_SECONDS = 0.13   # hur länge hjärtat är stort vid varje slag
 
 # Zonfärger (som i Garmin Connect): 0 = under zon 1, sedan zon 1–5.
@@ -40,20 +42,19 @@ ZONE_COLORS = [(110, 110, 110), (160, 166, 174), (59, 143, 224), (63, 191, 95), 
                (232, 67, 79)]
 ZONE_NAMES = ["under zon 1", "Uppvärmning", "Lätt", "Aerob", "Tröskel", "Maximal"]
 ZONE_CHIPS = ["VILA", "ZON 1", "ZON 2", "ZON 3", "ZON 4", "ZON 5"]
-ZONE_FILL = 0.24      # fyllningen under kurvan: zonfärgen så här mörk
 ZONE_HYST = 1.0       # slag/min över/under gränsen innan skylten byter zon (inget fladder)
-GX_ZONES = 340        # kurvans vänsterkant med zonskylt (180 utan)
 ZONE_STEP = 0.5       # sekunder mellan zonbyten/sifferbyten
-CHIP_X, CHIP_Y = 180, 32   # skyltens övre vänstra hörn i bandet (Full HD-pixlar)
-CHIP_W, CHIP_H, CHIP_R = 104, 46, 10   # skyltens storlek och hörnradie
+CHIP_X, CHIP_Y = 32, 134   # skyltens övre vänstra hörn i bandet, under "slag/min"
+CHIP_W, CHIP_H, CHIP_R = 62, 26, 7     # skyltens storlek och hörnradie
+CHIP_FONT = 16                         # skylttextens storlek
+NAME_X, NAME_FONT = CHIP_X + CHIP_W + 8, 17   # zonens namn till höger om skylten
+# Kurvans ruta i bandet: samma som höjd och fart (terrain_video.py), så att kurvorna blir lika
+# långa och står rakt under varandra när båda visas (man ser att pulsen stiger i backen).
+GX, GY, GH, GPAD, G_RIGHT = 200, 40, 124, 10, 70
 
 
 def hex_color(c) -> str:
     return "0x%02x%02x%02x" % tuple(c)
-
-
-def zone_fill(z: int):
-    return tuple(int(v * ZONE_FILL) for v in ZONE_COLORS[z])
 
 
 @dataclass
@@ -95,8 +96,8 @@ def _y_of(bpm: float, lo: float, hi: float, h: int, pad: int) -> float:
 
 def _draw_curve(ys: List[Optional[float]], w: int, h: int, line, fill, r: float,
                 colors: Optional[List[int]] = None) -> bytes:
-    """PPM-bild med en kurva (y per kolumn, None = inget värde) och ev. fyllning under.
-    colors: zon per kolumn; då får kurvan och fyllningen zonens färg i stället för line/fill."""
+    """PPM-bild med en kurva (y per kolumn, None = inget värde) och fyllning under.
+    colors: zon per kolumn; då får fyllningen zonens färg i stället för fill (som höjd och fart)."""
     img = bytearray(w * h * 3)
     line_b, fill_b = bytes(line), bytes(fill) if fill else None
     for c in range(w):
@@ -104,13 +105,12 @@ def _draw_curve(ys: List[Optional[float]], w: int, h: int, line, fill, r: float,
         if y is None:
             continue
         if colors is not None:
-            line_b = bytes(ZONE_COLORS[colors[c]])
-            fill_b = bytes(zone_fill(colors[c])) if fill else None
+            fill_b = bytes(ZONE_COLORS[colors[c]])
         nb = [v for v in ys[max(0, c - 1):c + 2] if v is not None]
         top = max(0, int(min(nb) - r))
         bot = min(h - 1, int(max(nb) + r))
         if fill_b is not None:
-            for row in range(bot + 1, h):
+            for row in range(max(0, int(y)), h):
                 i = (row * w + c) * 3
                 img[i:i + 3] = fill_b
         for row in range(top, bot + 1):
@@ -221,12 +221,12 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
         g0, g1 = start, start + max(duration, 1.0)
     band_y = H - BAND_H * k
     zones = hr.zones is not None
-    gx = (GX_ZONES if zones else 180) * k
-    gw = max(100 * k, box_w - gx - 34 * k)
+    gx = GX * k
+    gw = max(100 * k, box_w - gx - G_RIGHT * k)
     gw -= gw % 2
-    gy = band_y + 30 * k
-    gh = BAND_H * k - 44 * k
-    pad = 8 * k
+    gy = band_y + GY * k
+    gh = GH * k
+    pad = GPAD * k
 
     lo_hi = hr.window(g0 + track.offset, g1 + track.offset)
     lo, hi = (lo_hi if lo_hi[0] is not None else (min(hr.bpm), max(hr.bpm)))
@@ -260,9 +260,9 @@ def build_band(track: PulseTrack, tmpdir: str, k: int, box_w: int, H: int, start
             cols.append(z if z is not None else (0 if v is None else zone_of(v, hr.zones)))
     r = 1.6 * k * SS
     red = _write(os.path.join(tmpdir, "puls_rod.ppm"),
-                 _draw_curve(ys, W2, H2, RED, RED_FILL, r, cols))
+                 _draw_curve(ys, W2, H2, WHITE, RED, r * 0.7, cols))
     grey = _write(os.path.join(tmpdir, "puls_gra.ppm"),
-                  _draw_curve(ys, W2, H2, GREY_LINE, None, r * 0.8))
+                  _draw_curve(ys, W2, H2, GREY_LINE, GREY_FILL, r * 0.7))
     hs, hb = 44 * k, 56 * k
     h_small = _write(os.path.join(tmpdir, "hjarta.pam"), _draw_heart(hs))
     h_big = _write(os.path.join(tmpdir, "hjarta_stort.pam"), _draw_heart(hb))

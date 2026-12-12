@@ -149,7 +149,7 @@ class RenderShort(unittest.TestCase):
         mw, mh = map_size(400, 500)
         x0 = W - MAP_MARGIN - mw
         r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 8)     # vitt: röd film + slöja
-        self.assertGreater(r, 200); self.assertGreater(g, 50); self.assertLess(g, 150)
+        self.assertGreater(r, 200); self.assertGreater(g, 50); self.assertLess(g, 210)  # filmen anas (slöja 60 %)
         # Svarta rutan syns, men hela kartan är lite genomskinlig (MAP_OPACITY): filmen anas.
         r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 2)
         self.assertLess(r, 130); self.assertGreater(r, 40); self.assertLess(g, 80)

@@ -213,7 +213,8 @@ class PulsePlan(unittest.TestCase):
             fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
             self.assertIn("drawtext@pzon", fg)
             self.assertIn("drawtext@pzname", fg)
-            self.assertIn("overlay=x=340:", fg)    # kurvan flyttad till höger för skylten
+            self.assertIn("overlay=x=200:", fg)    # samma ruta som höjd och fart (linjerar)
+            self.assertNotIn("text='max ", fg)     # maxpulsen visas inte längre
             cmds = read(os.path.join(tmp, "puls_kommandon.txt"), "r")
             # Vila (75) i början, sedan löpning (155) i zon 5.
             self.assertIn("VILA", fg)
@@ -238,7 +239,7 @@ class PulsePlan(unittest.TestCase):
                       end_time=500, pulse=PulseTrack(hr, offset=T0 - 20))
             plan = build_plan(job, hc, ll, "libx264", font="/f.ttf", tmpdir=tmp)
             fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
-            self.assertIn("overlay@pzchip=x=180:y=-1000", fg)
+            self.assertIn("overlay@pzchip=x=32:y=-1000", fg)
             self.assertNotIn("VILA", fg)
             cmds = read(os.path.join(tmp, "puls_kommandon.txt"), "r")
             first = next(ln for ln in cmds.splitlines() if "pzchip" in ln)
@@ -304,8 +305,8 @@ class PulseRender(unittest.TestCase):
                        zone_source="klockan")
         render(Job([self.hc], self.ll, out, headcam_sync=1, livelox_sync=0, lead_in=1,
                    pulse=PulseTrack(hr, offset=T0)))
-        # 170 slag/min = zon 5: skylten (röd ruta) står till höger om siffran.
-        chip = [pixel(out, 6, x, 960) for x in range(195, 280, 6)]
+        # 170 slag/min = zon 5: skylten (röd ruta) står under "slag/min".
+        chip = [pixel(out, 6, x, 1047) for x in range(36, 92, 6)]
         self.assertTrue(any(p[0] > 180 and p[1] < 110 and p[2] < 120 for p in chip),
                         f"zonskylten saknas: {chip}")
 
