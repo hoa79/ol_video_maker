@@ -250,7 +250,6 @@ class MediaInfo:
     has_audio: bool
     fps: str = "30"  # bildfrekvens som ffmpeg-bråk, t.ex. "60000/1001"
     codec: str = ""  # t.ex. "hevc" eller "h264"
-    rotation: int = 0  # grader enligt filens metadata (0 för nästan alla headcams)
 
 
 def _to_float(value) -> Optional[float]:
@@ -259,6 +258,29 @@ def _to_float(value) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return f if f > 0 else None
+
+
+# Vanliga bildfrekvenser. GoPro skriver ibland ett udda medelvärde, t.ex. 690508800/23039977
+# (= 29,97), som filtret framerate inte klarar ("Impossible to set time base", #64).
+STANDARD_FPS = ("24000/1001", "24/1", "25/1", "30000/1001", "30/1", "48/1", "50/1",
+                "60000/1001", "60/1", "100/1", "120000/1001", "120/1", "240/1")
+
+
+def standard_fps(fps: str) -> str:
+    """Byt en bildfrekvens nära en vanlig (inom 0,03 %) mot den vanliga, och förenkla annars
+    bråket så att nämnaren blir högst 1001."""
+    from fractions import Fraction
+    try:
+        value = Fraction(fps)
+    except (ValueError, ZeroDivisionError):
+        return fps
+    if value <= 0:
+        return fps
+    best = min(STANDARD_FPS, key=lambda std: abs(value / Fraction(std) - 1))
+    if abs(value / Fraction(best) - 1) < Fraction(3, 10000):
+        return best
+    value = value.limit_denominator(1001)
+    return f"{value.numerator}/{value.denominator}"
 
 
 def probe(path: str) -> MediaInfo:
@@ -304,10 +326,10 @@ def probe(path: str) -> MediaInfo:
         val = str(video.get(key) or "")
         m = re.match(r"^(\d+)/(\d+)$", val)
         if m and int(m.group(1)) > 0 and int(m.group(2)) > 0 and 1 <= int(m.group(1)) / int(m.group(2)) <= 240:
-            fps = val
+            fps = standard_fps(val)
             break
     return MediaInfo(path=path, duration=dur, width=w, height=h, has_audio=has_audio, fps=fps,
-                     codec=str(video.get("codec_name") or ""), rotation=rot % 360)
+                     codec=str(video.get("codec_name") or ""))
 
 
 def available_encoders() -> List[str]:
@@ -391,49 +413,6 @@ def choose_hwaccel(info: "MediaInfo") -> Optional[str]:
         if _hw_cache[key]:
             return accel
     return None
-
-
-def gpu_scale_allowed() -> bool:
-    return hardware_allowed() and os.environ.get("OLVM_NO_GPU_SCALE", "").strip() not in (
-        "1", "true", "ja")
-
-
-def fit_size(src_w: int, src_h: int, box_w: int, box_h: int) -> Tuple[int, int]:
-    """Största jämna storlek med filmens form som får plats i rutan (som scale med
-    force_original_aspect_ratio=decrease och force_divisible_by=2)."""
-    if src_w <= 0 or src_h <= 0:
-        return _even(box_w), _even(box_h)
-    f = min(box_w / src_w, box_h / src_h)
-    return max(2, _even(round(src_w * f))), max(2, _even(round(src_h * f)))
-
-
-def gpu_scale_chain(w: int, h: int) -> str:
-    """Filter som gör om grafikkortets 4K-bilder till rutans storlek innan de kopieras till
-    processorn: kopian blir en fjärdedel så stor och processorn slipper skala 4K-bilder."""
-    return f"scale_d3d11=width={w}:height={h}:format=nv12,hwdownload,format=nv12,"
-
-
-def choose_gpu_scale(info: "MediaInfo", hwaccel: Optional[str]) -> bool:
-    """Om headcam-filmen kan skalas på grafikkortet (Windows, d3d11va och ffmpeg 8 eller
-    senare). Provas med en kort skalning av filens början, precis som avkodningen."""
-    if hwaccel != "d3d11va" or not gpu_scale_allowed() or info.rotation:
-        return False
-    if not has_filter("scale_d3d11"):
-        return False
-    key = ("gpuscale", find_tool("ffmpeg"), info.codec, info.width, info.height)
-    if key not in _hw_cache:
-        w, h = fit_size(info.width, info.height, 1280, 720)
-        cmd = [find_tool("ffmpeg"), "-hide_banner", "-v", "error", "-nostdin",
-               "-hwaccel", "d3d11va", "-hwaccel_output_format", "d3d11", "-t", "0.5",
-               "-i", info.path, "-map", "0:v:0", "-vf", gpu_scale_chain(w, h).rstrip(","),
-               "-f", "null", "-"]
-        try:
-            res = _run_hidden(cmd, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=30)
-            _hw_cache[key] = res.returncode == 0 and not (res.stderr or "").strip()
-        except (subprocess.TimeoutExpired, VideoMakerError):
-            _hw_cache[key] = False
-    return _hw_cache[key]
 
 
 # Bithastighet för kodare utan CRF (grafikkortets kodare m.fl.). YouTube rekommenderar
@@ -544,7 +523,6 @@ class Plan:
     duration: float
     encoder: str
     hwaccel: Optional[str] = None
-    gpu_scale: bool = False
     temp_files: List[str] = field(default_factory=list)
     credit_drawn: bool = False
     pulse_drawn: bool = False
@@ -677,8 +655,7 @@ def pulse_overlays(b, k: int, H: int, font: Optional[str], bold_font: Optional[s
 
 def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: MediaInfo,
                encoder: str, font: Optional[str] = None, bold_font: Optional[str] = None,
-               tmpdir: Optional[str] = None, hwaccel: Optional[str] = None,
-               gpu_scale: bool = False) -> Plan:
+               tmpdir: Optional[str] = None, hwaccel: Optional[str] = None) -> Plan:
     if not headcam_infos:
         raise VideoMakerError("Välj minst en headcam-fil.")
     total_hc = sum(i.duration for i in headcam_infos)
@@ -736,15 +713,11 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         offset = file_end
     if not segments:  # avrundning: ta sista filen
         segments.append((headcam_infos[-1], max(0.0, headcam_infos[-1].duration - duration)))
-    gpu_scale = gpu_scale and hwaccel == "d3d11va"
     for info, local_start in segments:
         if hwaccel:
-            # Grafikkortet avkodar 4K-filmen. Med gpu_scale stannar bilderna i grafikkortet
-            # tills de skalats ner till rutans storlek (#64); annars kopieras hela 4K-bilden
-            # till processorn för skalning och montering.
+            # Grafikkortet avkodar 4K-filmen; bilderna kopieras sedan till processorn
+            # för skalning och montering (det är billigt jämfört med avkodningen).
             cmd += ["-hwaccel", hwaccel]
-            if gpu_scale:
-                cmd += ["-hwaccel_output_format", "d3d11"]
         cmd += ["-ss", f"{local_start:.3f}", "-i", info.path]
     n_hc = len(segments)
     ll_idx = n_hc
@@ -832,15 +805,9 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
 
     hc_fit_h = hc_box_h
 
-    def gpu(i: int) -> str:
-        if not gpu_scale:
-            return ""
-        info = segments[i][0]
-        return gpu_scale_chain(*fit_size(info.width, info.height, hc_box_w, hc_fit_h))
-
     chains: List[str] = []
     if n_hc == 1:
-        hc_v = (f"[0:v:0]fps={out_fps}," if reduce_fps else "[0:v:0]") + gpu(0)
+        hc_v = f"[0:v:0]fps={out_fps}," if reduce_fps else "[0:v:0]"
         audio_map = "0:a:0" if hc_audio else f"{ll_idx + 1}:a:0"
     else:
         # concat-filtret kräver samma bildstorlek, SAR, bildfrekvens och ljudformat i alla
@@ -851,7 +818,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         for i in range(n_hc):
             early = f"fps={fps}," if reduce_fps else ""
             chains.append(
-                f"[{i}:v:0]{early}{gpu(i)}scale={hc_box_w}:{hc_fit_h}:force_original_aspect_ratio=decrease"
+                f"[{i}:v:0]{early}scale={hc_box_w}:{hc_fit_h}:force_original_aspect_ratio=decrease"
                 f":force_divisible_by=2,pad={hc_box_w}:{hc_fit_h}:(ow-iw)/2:(oh-ih)/2:color=black,"
                 f"setsar=1,fps={fps},format=yuv420p[hv{i}]"
             )
@@ -943,7 +910,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         job.output_file,
     ]
     return Plan(cmd=cmd, duration=duration, encoder=encoder, hwaccel=hwaccel,
-                gpu_scale=gpu_scale, temp_files=temp_files, credit_drawn=credit_drawn, pulse_drawn=pulse_drawn,
+                temp_files=temp_files, credit_drawn=credit_drawn, pulse_drawn=pulse_drawn,
                 placing_drawn=placing_drawn, terrain_drawn=terrain_drawn,
                 clock_drawn=clock_drawn)
 
@@ -1035,20 +1002,16 @@ def render(job: Job, progress: Optional[ProgressCallback] = None,
     # det går fel: en gång till med bara processorn, precis som tidigare versioner.
     encoder = choose_encoder(job.encoder)
     hwaccel = choose_hwaccel(hc_infos[0])
-    attempts = []
-    if hwaccel and all(choose_gpu_scale(i, hwaccel) for i in hc_infos):
-        attempts.append((encoder, hwaccel, True))
-    attempts.append((encoder, hwaccel, False))
+    attempts = [(encoder, hwaccel)]
     if hwaccel or is_hardware_encoder(encoder):
-        attempts.append((choose_encoder(job.encoder, hardware=False), None, False))
+        attempts.append((choose_encoder(job.encoder, hardware=False), None))
 
-    for n, (enc, accel, gscale) in enumerate(attempts):
+    for n, (enc, accel) in enumerate(attempts):
         last = n == len(attempts) - 1
         plan = build_plan(job, hc_infos, ll_info, enc, font=font, bold_font=bold_font,
-                          hwaccel=accel, gpu_scale=gscale)
+                          hwaccel=accel)
         if log:
-            log("Kodare: " + enc + (f", avkodning: {accel}" if accel else "")
-                + (", skalning: grafikkortet" if gscale else ""))
+            log("Kodare: " + enc + (f", avkodning: {accel}" if accel else ""))
             if job.credit_text and not plan.credit_drawn:
                 log("Källtexten kunde inte ritas (typsnitt eller drawtext saknas).")
             log("Kommando: " + " ".join(plan.cmd))
@@ -1061,8 +1024,7 @@ def render(job: Job, progress: Optional[ProgressCallback] = None,
         _remove(job.output_file)  # ta bort halvfärdig fil
         if not last:
             if log:
-                log("Grafikkortet klarade inte videon. Försöker igen "
-                    + ("utan skalning i grafikkortet." if gscale else "med processorn."))
+                log("Grafikkortet klarade inte videon. Försöker igen med processorn.")
             if progress:
                 progress(0.0)
             continue

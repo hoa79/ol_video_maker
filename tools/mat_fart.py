@@ -28,6 +28,7 @@ p.add_argument("--start", type=float, default=600.0)
 p.add_argument("--sekunder", type=float, default=60.0)
 p.add_argument("--skala", type=int, default=1, choices=[1, 2])
 p.add_argument("--band", default="ingen", choices=["ingen", "placering"])
+p.add_argument("--fps30", action="store_true", help="4K med halva bildfrekvensen")
 p.add_argument("--kodare-snabb", action="store_true",
                help="grafikkortets snabbaste kodarinställning (AMF speed, NVENC p3, QSV veryfast)")
 p.add_argument("--namn", default="")
@@ -67,12 +68,19 @@ if "livelox_speed" in core.Job.__dataclass_fields__:
 out = os.path.join(tempfile.gettempdir(), "olvm_mat_fart.mp4")
 job = core.Job(list(a.headcam), a.livelox, out, headcam_sync=a.start, livelox_sync=0,
                lead_in=0, end_time=a.start + a.sekunder, scale=a.skala, **extra, **kw)
+if a.fps30:
+    job.fps = core.half_fps(core.probe(a.headcam[0]).fps)
 logs, marks = [], []
 t = time.monotonic()
 core.render(job, log=logs.append, progress=lambda q: marks.append((time.monotonic(), q)))
 tot = time.monotonic() - t
 os.remove(out)
 mv = [m for m in marks if 0 < m[1] < 1]
+tiondelar, last = [], mv[0] if mv else None
+for m in mv[1:]:
+    if m[1] - last[1] >= 0.1:
+        tiondelar.append(round((m[1] - last[1]) * a.sekunder / (m[0] - last[0]), 2))
+        last = m
 steady = ((mv[-1][1] - mv[0][1]) * a.sekunder / (mv[-1][0] - mv[0][0])) if len(mv) >= 2 else 0
 print(json.dumps({
     "namn": a.namn, "skala": a.skala, "livelox_fart": a.livelox_fart, "band": a.band,
@@ -80,5 +88,5 @@ print(json.dumps({
     "kodare": next((l for l in logs if l.startswith("Kodare")), ""),
     "omforsok": [l for l in logs if l.startswith("Grafikkortet klarade")],
     "fart_under": round(steady, 2), "fart_totalt": round(a.sekunder / tot, 2),
-    "tid_s": round(tot, 1),
+    "tid_s": round(tot, 1), "fart_per_tiondel": tiondelar,
 }, ensure_ascii=False), flush=True)
