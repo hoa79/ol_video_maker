@@ -1342,7 +1342,7 @@ const PreviewPage = {
         if (d.includes("w")) { b.w = b0.w - dx; b.x = b0.x + dx; }
         if (d.includes("s")) b.h = b0.h + dy;
         if (d.includes("n")) { b.h = b0.h - dy; b.y = b0.y + dy; }
-        // Bredd och höjd ändras var för sig, även i hörnen (simon, #67): då går det att
+        // Bredd och höjd ändras var för sig, även i hörnen (#67): då går det att
         // passa in flera saker bredvid varandra.
       }
       this.setBox(b, kind);
@@ -1380,7 +1380,7 @@ const PreviewPage = {
       c.classList.toggle("on", c.dataset.k === kind);
       c.setAttribute("aria-pressed", c.dataset.k === kind ? "true" : "false");
     }
-    this.resetAll.hidden = !kinds.some((kd) => (S.boxes || {})[kd] && kd !== kinds[0]) && !this.box(kinds[0]);
+    this.resetAll.hidden = !many && !this.box(kinds[0]);
     const b = this.curBox(), L = S.boxLimits;
     this.bwR.min = Math.floor(L.minSrcW * b.h / L.bandH); this.bwR.max = Math.min(1920, Math.floor(L.maxSrcW * b.h / L.bandH));
     this.bhR.min = L.minH; this.bhR.max = Math.min(L.maxH, Math.floor(b.w * L.bandH / L.minSrcW));
@@ -1451,7 +1451,10 @@ const PreviewPage = {
       Object.assign(el.style, {left: b.x * k + "px", top: b.y * k + "px", width: b.w * k + "px", height: b.h * k + "px"});
     }
     this.frame.classList.toggle("many", kinds.length > 1);
-    for (const [kd, v] of Object.entries(this.vis)) if (!kinds.includes(kd)) { v.el.hidden = true; v.svg.innerHTML = ""; }
+    for (const [kd, v] of Object.entries(this.vis)) if (!kinds.includes(kd)) {
+      v.el.hidden = true; v.svg.innerHTML = "";
+      if (kd === "placing") this._plKey = null;   // ritas om när den kryssas i igen
+    }
     this._visUpdate();
     const fw = S.outW - this.width();
     this.lwTxt.textContent = `Karta ${this.width()} px bred. Headcam-bilden blir ${fw} × ${Math.min(1080, Math.floor(fw * 9 / 16))} i Full HD.`;
