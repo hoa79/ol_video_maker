@@ -77,7 +77,6 @@ function fmtEstimate(sec) {
 // Pulszonerna: samma färger, namn och skyltar som i videon (pulse_video.py). 0 = under zon 1.
 const ZONE_RGB = [[110, 110, 110], [160, 166, 174], [59, 143, 224], [63, 191, 95], [240, 150, 46], [232, 67, 79]];
 const ZONE_COLORS = ZONE_RGB.map((c) => `rgb(${c.join(",")})`);
-const ZONE_FILL = ZONE_RGB.map((c) => `rgb(${c.map((v) => Math.floor(v * 0.24)).join(",")})`);
 const ZONE_NAMES = ["under zon 1", "Uppvärmning", "Lätt", "Aerob", "Tröskel", "Maximal"];
 const ZONE_CHIPS = ["VILA", "ZON 1", "ZON 2", "ZON 3", "ZON 4", "ZON 5"];
 const MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
@@ -1518,9 +1517,10 @@ const PreviewPage = {
     const d = this.pdata, k = g.W / 1920, off = S.fitStart - S.hcSync;
     const at = (t) => PulsePage.at.call({data: d}, t);
     const [g0, g1] = this.span(), tNow = +this.range.value;
-    // Pulszoner (#30): med zoner börjar kurvan längre till höger, så skylten får plats.
+    // Pulszoner (#30). Kurvan har samma ruta som höjd och fart (pulse_video.GX …), så att de
+    // linjerar när båda visas; ytan under kurvan har zonens färg och en vit linje överst.
     const zb = S.hr.zones, zoneOf = (v) => { for (let z = 0; z < 5; z++) if (v <= zb[z]) return z; return 5; };
-    const gx = (zb ? 340 : 180) * k, gw = g.hw - (zb ? 374 : 214) * k, gy0 = (1080 - 180 + 30) * k, gh0 = 136 * k;
+    const gx = 200 * k, gw = g.hw - 270 * k, gy0 = (1080 - 180 + 40) * k, gh0 = 124 * k;
     svg.setAttribute("width", g.W); svg.setAttribute("height", g.H);
     if (gw < 20 || g1 <= g0) { svg.innerHTML = ""; return; }
     let lo = Infinity, hi = -Infinity;
@@ -1528,47 +1528,35 @@ const PreviewPage = {
     if (!isFinite(lo)) { svg.innerHTML = ""; return; }
     lo -= 4; hi += 4;
     if (hi - lo < 40) { const m = (lo + hi) / 2; lo = m - 20; hi = m + 20; }
-    const pad = 8 * k, gy = gy0 + pad, gh = gh0 - 2 * pad, n = Math.max(2, Math.floor(gw / 3));
-    let red = [], grey = [], zpts = [];
-    for (let i = 0; i <= n; i++) {
-      const t = g0 + (g1 - g0) * i / n, v = at(t + off);
-      if (v === null) continue;
-      const p = [gx + gw * i / n, gy + (hi - v) / (hi - lo) * gh];
-      (t <= tNow ? red : grey).push(p);
-      if (t <= tNow && zb) zpts.push([p, zoneOf(v)]);
+    const pad = 10 * k, gy = gy0 + pad, gh = gh0 - 2 * pad, n = Math.max(2, Math.floor(gw / 3)), bot = gy0 + gh0;
+    let out = "", red = [], grey = [];
+    for (let i = 0; i < n; i++) {
+      const t = g0 + (g1 - g0) * i / n, t2 = g0 + (g1 - g0) * (i + 1) / n, v = at(t + off), v2 = at(t2 + off);
+      if (v === null || v2 === null) continue;
+      const x = gx + gw * i / n, x2 = gx + gw * (i + 1) / n + 0.5;
+      const y = gy + (hi - v) / (hi - lo) * gh, y2 = gy + (hi - v2) / (hi - lo) * gh, past = t < tNow;
+      const fill = past ? (zb ? ZONE_COLORS[zoneOf(v)] : "#ff5a6a") : "#2a2a2a";
+      out += `<path d="M${x.toFixed(1)} ${bot}L${x.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}L${x2.toFixed(1)} ${bot}Z" fill="${fill}"/>`;
+      (past ? red : grey).push([x, y]);
     }
     const line = (pts) => pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
-    let out = "";
-    if (grey.length > 1) out += `<path d="${line(grey)}" fill="none" stroke="#6e6e6e" stroke-width="2"/>`;
-    if (zb && zpts.length > 1) {
-      // Den sprungna kurvan i zonens färg, fyllningen under i samma färg fast mörk.
-      const b = gy + gh + pad;
-      for (let i = 0; i < zpts.length - 1; i++) {
-        const [[x1, y1], z] = zpts[i], [x2, y2] = zpts[i + 1][0];
-        out += `<path d="M${x1.toFixed(1)} ${b}L${x1.toFixed(1)} ${y1.toFixed(1)}L${(x2 + 0.5).toFixed(1)} ${y2.toFixed(1)}L${(x2 + 0.5).toFixed(1)} ${b}Z" fill="${ZONE_FILL[z]}"/>`;
-        out += `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${ZONE_COLORS[z]}" stroke-width="2"/>`;
-      }
-    } else if (red.length > 1) {
-      const b = gy + gh + pad;
-      out += `<path d="M${red[0][0]} ${b}${line(red).replace("M", "L")}L${red[red.length - 1][0]} ${b}Z" fill="#340c12"/>`;
-      out += `<path d="${line(red)}" fill="none" stroke="#ff5a6a" stroke-width="2"/>`;
-    }
+    if (grey.length > 1) out += `<path d="${line(grey)}" fill="none" stroke="#666" stroke-width="${Math.max(1, 2 * k)}"/>`;
+    if (red.length > 1) out += `<path d="${line(red)}" fill="none" stroke="#fff" stroke-width="${Math.max(1, 2.2 * k)}"/>`;
     const v = at(tNow + off);
     if (v !== null && tNow >= g0 && tNow <= g1) {
       const hx = gx + gw * (tNow - g0) / (g1 - g0), hy = gy + (hi - v) / (hi - lo) * gh, s = Math.max(10, 40 * k);
       out += `<g transform="translate(${hx - s / 2} ${hy - s / 2}) scale(${s / 24})"><path fill="#e8344e" stroke="#fff" stroke-width="1.5" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.2 0 3.6 1.2 5.4 3.2 1.8-2 3.2-3.2 5.4-3.2 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></g>`;
     }
     const zNow = zb && v !== null ? zoneOf(v) : null, numCol = zNow === null ? (zb ? ZONE_COLORS[0] : "#ff5a6a") : ZONE_COLORS[zNow];
-    out += `<text x="${30 * k}" y="${gy0 + 52 * k}" style="fill:${numCol};font-weight:700;font-size:${Math.max(10, 60 * k)}px">${v === null ? "–" : Math.round(v)}</text>`;
+    const y0 = (1080 - 180) * k;
+    out += `<text x="${30 * k}" y="${y0 + 82 * k}" style="fill:${numCol};font-weight:700;font-size:${Math.max(10, 60 * k)}px">${v === null ? "–" : Math.round(v)}</text>`;
+    out += `<text x="${32 * k}" y="${y0 + 124 * k}" style="fill:#fff;font-size:${Math.max(8, 22 * k)}px">slag/min</text>`;
     if (zNow !== null) {
-      // Skylten som i videon (pulse_video.CHIP_*): 104 × 46 med rundade hörn, texten i mitten.
-      const fs = Math.max(7, 26 * k);
-      out += `<rect x="${180 * k}" y="${gy0 + 2 * k}" width="${104 * k}" height="${46 * k}" rx="${10 * k}" fill="${numCol}"/>`;
-      out += `<text x="${232 * k}" y="${gy0 + 25 * k}" text-anchor="middle" dominant-baseline="central" style="fill:#141414;font-weight:700;font-size:${fs}px">${ZONE_CHIPS[zNow]}</text>`;
-      out += `<text x="${182 * k}" y="${gy0 + 82 * k}" style="fill:${numCol};font-size:${Math.max(7, 21 * k)}px">${ZONE_NAMES[zNow]}</text>`;
+      // Skylten och zonens namn under "slag/min", som i videon (pulse_video.CHIP_*, NAME_*).
+      out += `<rect x="${32 * k}" y="${y0 + 134 * k}" width="${62 * k}" height="${26 * k}" rx="${7 * k}" fill="${numCol}"/>`;
+      out += `<text x="${63 * k}" y="${y0 + 147 * k}" text-anchor="middle" dominant-baseline="central" style="fill:#141414;font-weight:700;font-size:${Math.max(6, 16 * k)}px">${ZONE_CHIPS[zNow]}</text>`;
+      out += `<text x="${102 * k}" y="${y0 + 147 * k}" dominant-baseline="central" style="fill:${numCol};stroke:#333;stroke-width:${Math.max(1, 2 * k)}px;paint-order:stroke;font-size:${Math.max(6, 17 * k)}px">${ZONE_NAMES[zNow]}</text>`;
     }
-    out += `<text x="${32 * k}" y="${gy0 + 94 * k}" style="fill:#fff;font-size:${Math.max(8, 22 * k)}px">slag/min</text>`;
-    out += `<text x="${32 * k}" y="${gy0 + 122 * k}" style="fill:#8a8a8a;font-size:${Math.max(7, 18 * k)}px">max ${Math.round(hi - 4)}</text>`;
     svg.innerHTML = out;
   },
   drawClock() {
@@ -1648,7 +1636,7 @@ const PreviewPage = {
       const f = Math.max(0, Math.min(1, (v[1] - sLo) / (sHi - sLo))), px = lx + f * lw;
       out += `<path d="M${px - 6.5 * k} ${ly - 10 * k}L${px + 6.5 * k} ${ly - 10 * k}L${px} ${ly - 1 * k}Z" fill="#fff"/>`;
       // Löparen (stillbild), fötterna på kurvan.
-      const fx = gx + gw * (tNow - g0) / (g1 - g0), fy = yOf(v[0]) + 2 * k, s = 1.9 * k;
+      const fx = gx + gw * (tNow - g0) / (g1 - g0), fy = yOf(v[0]) + 2 * k, s = 1.125 * k;
       const fig = "M0,-22L5,-12L1,-1M0,-22L-5,-12L-11,-11M0,-22L3,-38M3,-38L-3,-32L3,-30M3,-38L9,-33L14,-36";
       out += `<g transform="translate(${fx.toFixed(1)} ${fy.toFixed(1)}) scale(${s})" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
         `<path d="${fig}" stroke="#000" stroke-width="6.5"/><circle cx="5.5" cy="-45" r="5.6" fill="#000" stroke="none"/>` +

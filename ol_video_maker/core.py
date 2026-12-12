@@ -627,12 +627,13 @@ def pulse_overlays(b, k: int, H: int, font: Optional[str], bold_font: Optional[s
             f":fontcolor={zc}:x={30 * k}:y={band_y + 30 * k}"
         )
         if b.zones:
-            # Skylttexten på skylten och zonens namn under den (design A, #30).
+            # Skylten och zonens namn under "slag/min" (tidigare bredvid siffran).
+            from .pulse_video import CHIP_FONT, NAME_FONT, NAME_X
             chip_txt = zone_chip_text(b.first_zone) if shown else "\u00a0"
             name_txt = zone_name_text(b.first_zone) if shown else "\u00a0"
             overlay += (
                 f",drawtext@pzon=fontfile='{ff}':text='{chip_txt}'"
-                f":expansion=none:fontsize={26 * k}:fontcolor=0x141414"
+                f":expansion=none:fontsize={CHIP_FONT * k}:fontcolor=0x141414"
                 f":x={CHIP_X * k}+({CHIP_W * k}-text_w)/2"
                 f":y={band_y + CHIP_Y * k}+({CHIP_H * k}-text_h)/2"
             )
@@ -640,19 +641,19 @@ def pulse_overlays(b, k: int, H: int, font: Optional[str], bold_font: Optional[s
                 overlay += (
                     f",drawtext@pzname=fontfile='{_escape_filter_value(font)}'"
                     f":text='{name_txt}':expansion=none"
-                    f":fontsize={21 * k}:fontcolor={zc}:x={182 * k}:y={band_y + 94 * k}"
+                    f":fontsize={NAME_FONT * k}:fontcolor={zc}:x={NAME_X * k}"
+                    # Mörk kant så att namnet syns mot skog i samma färg (lager på filmen).
+                    # Inte svart: lagrets colorkey skulle göra kanten genomskinlig.
+                    f":borderw={2 * k}:bordercolor=0x333333"
+                    f":y={band_y + CHIP_Y * k}+({CHIP_H * k}-{NAME_FONT * k})/2"
                 )
         if font:
+            # Maxpulsen visas inte längre; zonskylten står där i stället.
             f2 = _escape_filter_value(font)
             overlay += (
                 f",drawtext=fontfile='{f2}':text='slag/min':expansion=none:fontsize={22 * k}"
                 f":fontcolor=white@0.85:x={32 * k}:y={band_y + 102 * k}"
             )
-            if b.max_bpm:
-                overlay += (
-                    f",drawtext=fontfile='{f2}':text='max {b.max_bpm}':expansion=none"
-                    f":fontsize={18 * k}:fontcolor=0x8a8a8a:x={32 * k}:y={band_y + 134 * k}"
-                )
     return overlay
 
 

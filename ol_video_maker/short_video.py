@@ -46,9 +46,10 @@ MAP_MAX_W, MAP_MAX_H = 700, 874   # största kartan uppe till höger (D2)
 MAP_MARGIN = 10             # avstånd till högerkanten
 MAP_TOP = 30                # avstånd till överkanten
 MAP_EDGE = 80               # så brett kartans kanter tonas ut (px)
-MAP_OPACITY = 0.65           # hela kartan är lite genomskinlig, så att sjöar och öppen mark
-                            # inte döljer filmen (utvecklarna 2026-12-11)
-MAP_VEIL = 0.35             # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit) i ljus film
+MAP_OPACITY = 0.75          # hela kartan är lite genomskinlig, så att sjöar och öppen mark
+                            # inte döljer filmen (0,65 2026-12-11; 0,75 2026-12-12: kartan syntes för svagt)
+MAP_VEIL = 0.6              # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit) i ljus film
+                            # (0,35 2026-12-11; 0,6 2026-12-12: kartans bakgrund för genomskinlig)
 # I mörk film (natt-OL) skulle kartans genomskinliga vita bli svart (#70). Därför mäts hur
 # ljus filmen är i varje bit, och slöjan blir starkare ju mörkare filmen är: VEIL_DARK när
 # filmens ljushet (0-255) är DARK_LUMA eller lägre, MAP_VEIL från BRIGHT_LUMA och uppåt.
