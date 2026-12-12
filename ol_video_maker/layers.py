@@ -151,7 +151,9 @@ def band_layer(job: Any, kind: str, k: int, src_w: int, out_w: int, out_h: int,
                   f":aa={SHADOW},boxblur=luma_radius={r}:luma_power=1,"
                   f"scale={out_w}:{out_h}:flags=bilinear[{label}_s2];"
                   f"[{label}_s2][{label}_f]overlay=format=auto")
-    chains.append(chain + f"[{label}]")
+    # Färgformatet som videon har, en gång per bild i fältet i stället för i varje bildruta
+    # när fältet läggs på videon (#64).
+    chains.append(chain + f",format=yuva420p[{label}]")
     return chains, temp
 
 

@@ -896,7 +896,9 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         clock_drawn = True
     if layer_xy is not None:
         chains += layer_chains
-        overlay += f"[lay];[lay][vis]overlay=x={layer_xy[0]}:y={layer_xy[1]}:format=auto"
+        # format=yuv420: med format=auto gjordes hela 4K-bilden om till ett annat färgformat
+        # i varje bildruta, vilket halverade farten (#64). Fältet är redan yuva420p.
+        overlay += f"[lay];[lay][vis]overlay=x={layer_xy[0]}:y={layer_xy[1]}:format=yuv420"
         pulse_drawn = kind == "pulse"
         placing_drawn = kind == "placing"
         terrain_drawn = kind == "terrain"
