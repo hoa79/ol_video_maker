@@ -28,6 +28,8 @@ p.add_argument("--start", type=float, default=600.0)
 p.add_argument("--sekunder", type=float, default=60.0)
 p.add_argument("--skala", type=int, default=1, choices=[1, 2])
 p.add_argument("--band", default="ingen", choices=["ingen", "placering"])
+p.add_argument("--flyttad", action="store_true",
+               help="placeringen flyttad upp till vänster (lager över filmen, #29)")
 p.add_argument("--fps30", action="store_true", help="4K med halva bildfrekvensen")
 p.add_argument("--kodare-snabb", action="store_true",
                help="grafikkortets snabbaste kodarinställning (AMF speed, NVENC p3, QSV veryfast)")
@@ -68,6 +70,9 @@ if "livelox_speed" in core.Job.__dataclass_fields__:
 out = os.path.join(tempfile.gettempdir(), "olvm_mat_fart.mp4")
 job = core.Job(list(a.headcam), a.livelox, out, headcam_sync=a.start, livelox_sync=0,
                lead_in=0, end_time=a.start + a.sekunder, scale=a.skala, **extra, **kw)
+if a.flyttad and hasattr(job, "boxes"):
+    from ol_video_maker.layers import Box
+    job.boxes = {"placing": Box(40, 40, 960, 180)}
 if a.fps30:
     job.fps = core.half_fps(core.probe(a.headcam[0]).fps)
 logs, marks = [], []
