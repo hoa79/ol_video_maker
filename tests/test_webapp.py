@@ -351,3 +351,41 @@ class LiveloxSpeedTest(unittest.TestCase):
                 break
             threading.Event().wait(0.1)
         self.assertFalse(st.snapshot()["llSpeedChosen"])
+
+
+class WindowSizeTest(unittest.TestCase):
+    """Fönstret vid start ska få plats på skärmen (#74). Mått i skalade punkter."""
+
+    def test_unknown_screen(self):
+        from ol_video_maker.webapp import window_args
+        self.assertEqual(window_args(None), ["--window-size=1280,860"])
+
+    def test_big_screen_100(self):
+        from ol_video_maker.webapp import window_args
+        # 1920 × 1080 vid 100 %, aktivitetsfältet 40 punkter nertill
+        self.assertEqual(window_args((0, 0, 1920, 1040)),
+                         ["--window-size=1360,1040", "--window-position=280,0"])
+
+    def test_laptop_125(self):
+        from ol_video_maker.webapp import window_args
+        # 1920 × 1080 vid 125 % = 1536 × 824 utan aktivitetsfältet
+        self.assertEqual(window_args((0, 0, 1536, 824)),
+                         ["--window-size=1360,824", "--window-position=88,0"])
+
+    def test_laptop_150_maximized(self):
+        from ol_video_maker.webapp import window_args
+        # 1920 × 1080 vid 150 % = 1280 × 680: för lågt, starta maximerat
+        args = window_args((0, 0, 1280, 680))
+        self.assertIn("--start-maximized", args)
+        self.assertIn("--window-size=1280,680", args)
+
+    def test_small_1366(self):
+        from ol_video_maker.webapp import window_args
+        args = window_args((0, 0, 1366, 728))
+        self.assertNotIn("--start-maximized", args)
+        self.assertIn("--window-size=1360,728", args)
+
+    def test_second_screen_offset(self):
+        from ol_video_maker.webapp import window_args
+        # Huvudskärmen kan ha aktivitetsfältet överst eller till vänster
+        self.assertIn("--window-position=148,40", window_args((60, 40, 1536, 800)))
