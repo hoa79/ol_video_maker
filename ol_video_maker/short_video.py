@@ -32,7 +32,7 @@ from .core import (DEFAULT_CREDIT, MediaInfo, Plan, ProgressCallback, VideoMaker
                    _escape_filter_value, _remove, _run_plan, _write_log, choose_encoder,
                    choose_hwaccel, encoder_args, ensure_mp4, explain_ffmpeg_error, find_font,
                    find_tool, has_filter, is_hardware_encoder, livelox_seek, livelox_slowdown,
-                   probe, same_file)
+                   _run_hidden, probe, same_file)
 
 if TYPE_CHECKING:  # pragma: no cover
     from .clock_video import ClockTrack
@@ -48,9 +48,14 @@ MAP_TOP = 30                # avstånd till överkanten
 MAP_EDGE = 80               # så brett kartans kanter tonas ut (px)
 MAP_OPACITY = 0.65           # hela kartan är lite genomskinlig, så att sjöar och öppen mark
                             # inte döljer filmen (simon 2026-12-11)
-MAP_VEIL = 0.35             # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit)
-# Kartans vita görs INTE genomskinligt (ingen colorkey): i mörk film, t.ex. natt-OL, blev det
-# vita då svart. Hela kartan, även det vita, är MAP_OPACITY ogenomskinlig (#70).
+MAP_VEIL = 0.35             # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit) i ljus film
+# I mörk film (natt-OL) skulle kartans genomskinliga vita bli svart (#70). Därför mäts hur
+# ljus filmen är i varje bit, och slöjan blir starkare ju mörkare filmen är: VEIL_DARK när
+# filmens ljushet (0-255) är DARK_LUMA eller lägre, MAP_VEIL från BRIGHT_LUMA och uppåt.
+VEIL_DARK = 0.8
+DARK_LUMA, BRIGHT_LUMA = 30.0, 100.0
+KEY_SIMILARITY = 0.12       # colorkey: så nära vitt som blir helt genomskinligt
+KEY_BLEND = 0.18            # och mjuk övergång därifrån (inga taggiga kanter)
 SHADE_H = 260               # mörk toning nertill bakom källan och förloppet
 SHADE_BAND_H = 560          # högre toning när puls, placering m.m. ligger nertill (#57)
 BAND_H = 180                # fältet för puls, placering, höjd och fart eller klocka (som i
@@ -297,7 +302,7 @@ def _feather(w: int, h: int) -> Tuple[List[float], List[float]]:
 
 def mask_image(w: int, h: int) -> bytes:
     """Grå PGM-bild: vit inne i kartan, mjukt mot svart vid kanterna. Kartans genomskinlighet
-    multipliceras med den, så att även färgade ytor tonas ut mot filmen."""
+    (efter colorkey) multipliceras med den, så att även färgade ytor tonas ut mot filmen."""
     fx, fy = _feather(w, h)
     head = b"P5\n%d %d\n255\n" % (w, h)
     return head + b"".join(bytes(int(255 * MAP_OPACITY * fx[x] * fy[y] + 0.5) for x in range(w))
@@ -305,11 +310,12 @@ def mask_image(w: int, h: int) -> bytes:
 
 
 def veil_image(w: int, h: int) -> bytes:
-    """Den svaga vita slöjan bakom kartan, med samma mjuka kanter."""
+    """Den vita slöjan bakom kartan, med samma mjuka kanter. Bilden är helt vit inne i kartan;
+    hur stark slöjan blir (veil_strength) sätts i filtret för varje bit."""
     fx, fy = _feather(w, h)
     rows = []
     for y in range(h):
-        rows.append(b"".join(b"\xff\xff\xff" + bytes((int(255 * MAP_VEIL * fx[x] * fy[y] + 0.5),))
+        rows.append(b"".join(b"\xff\xff\xff" + bytes((int(255 * fx[x] * fy[y] + 0.5),))
                              for x in range(w)))
     return _pam(w, h, rows)
 
@@ -362,6 +368,45 @@ def _band_chain(job: ShortJob, start: float, length: float,
     chains, _ = band_layer(job, kind, 1, BAND_SRC_W, W, BAND_OUT_H, start, length, FPS, fonts,
                            cmd, tmpdir, _escape_filter_value, label="band")
     return chains
+
+
+def veil_strength(luma: Optional[float]) -> float:
+    """Slöjans styrka för en bit vars film har ljusheten luma (0-255, medel uppe i bilden där
+    kartan ligger). Okänd ljushet ger den vanliga slöjan."""
+    if luma is None:
+        return MAP_VEIL
+    k = min(1.0, max(0.0, (luma - DARK_LUMA) / (BRIGHT_LUMA - DARK_LUMA)))
+    return VEIL_DARK + (MAP_VEIL - VEIL_DARK) * k
+
+
+def film_luma(pieces: Sequence[Tuple[MediaInfo, float, float]], flip: bool = False,
+              samples: int = 3) -> Optional[float]:
+    """Medelljusheten (0-255) i övre halvan av filmen, där kartan ligger, från några bildrutor
+    i biten (undre halvan om filmen vänds upp och ner). None om det inte gick att mäta."""
+    total = sum(p[2] for p in pieces)
+    if total <= 0:
+        return None
+    y = "ih-oh" if flip else "0"
+    values: List[float] = []
+    for k in range(samples):
+        t = total * (k + 0.5) / samples
+        info, local, dur = pieces[-1]
+        for piece in pieces:
+            if t < piece[2]:
+                info, local, dur = piece
+                break
+            t -= piece[2]
+        cmd = [find_tool("ffmpeg"), "-v", "error", "-nostdin", "-ss", f"{local + min(t, dur):.3f}",
+               "-i", info.path, "-frames:v", "1", "-vf",
+               f"crop='min(iw,ih*9/16)':'min(ih,iw*16/9)/2':(iw-ow)/2:{y},scale=32:16,format=gray",
+               "-f", "rawvideo", "-"]
+        try:
+            res = _run_hidden(cmd, capture_output=True, timeout=60)
+        except Exception:  # mätningen får aldrig stoppa videon
+            continue
+        if res.returncode == 0 and res.stdout:
+            values.append(sum(res.stdout) / len(res.stdout))
+    return sum(values) / len(values) if values else None
 
 
 def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_info: MediaInfo,
@@ -418,22 +463,25 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
     chains.append(f"[hcv]{flip}null[base]")
     # Stillbilderna läses en gång och upprepas av loop-filtret (som i pulse_video).
     rep = f"loop=loop=-1:size=1,setpts=N/({FPS})/TB"
+    veil = veil_strength(film_luma(pieces, job.headcam_flip))
     # Slöjan och toningen görs om till videons färgformat redan här, en gång, i stället för
     # i varje bildruta.
     chains += [f"[{i_edge}:v]format=gray,{rep}[edge]",
-               f"[{i_veil}:v]format=yuva420p,{rep}[veil]",
+               f"[{i_veil}:v]format=rgba,colorchannelmixer=aa={veil:.3f},format=yuva420p,{rep}"
+               f"[veil]",
                f"[{i_shade}:v]format=yuva420p,{rep}[shade]"]
-    # Kartan: skalas till sin ruta och läggs ovanpå filmen med MAP_OPACITY. Det vita får vara
-    # kvar (#70): gjordes det genomskinligt blev det svart när filmen är mörk (natt-OL).
-    # Kanterna tonas ut: genomskinligheten multipliceras med en mjuk mask (UX-granskningen av
-    # PR 63). Innan inspelningen börjar är rutan helt genomskinlig.
+    # Kartan: skalas till sin ruta och allt vitt görs genomskinligt (colorkey). Sedan tonas
+    # kanterna ut: genomskinligheten multipliceras med en mjuk mask (UX-granskningen av PR 63:
+    # färgade ytor som sjöar slutade annars tvärt vid kanten). Innan inspelningen börjar är
+    # rutan vit = genomskinlig.
     mw, mh = layer.map_w, layer.map_h
     mx, my = W - MAP_MARGIN - mw, MAP_TOP
     ll = (f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, str(FPS))}fps={FPS},"
-          f"scale={mw}:{mh}:flags=bicubic,setsar=1,format=rgba")
+          f"scale={mw}:{mh}:flags=bicubic,setsar=1,format=rgb24")
     if ll_delay > 0:
-        ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=white@0"
-    ll += (f",split[lk1][lk2];[lk2]alphaextract[la];"
+        ll += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=white"
+    ll += (f",colorkey=color=0xFFFFFF:similarity={KEY_SIMILARITY}:blend={KEY_BLEND},"
+           f"format=rgba,split[lk1][lk2];[lk2]alphaextract[la];"
            f"[la][edge]blend=all_mode=multiply:shortest=1[la2];[lk1][la2]alphamerge[ll]")
     chains.append(ll)
     # Förloppet för hela den korta videon: fylls från progress_from till progress_to. Stapeln

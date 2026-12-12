@@ -1603,7 +1603,7 @@ const PreviewPage = {
 function makePhone() {
   const hcImg = h("img", {alt: ""}), llImg = h("img", {alt: ""});
   const lbl = h("span", {class: "plbl"}), bar = h("i");
-  // Kartan: 65 % ogenomskinlig med det vita kvar (som i videon, #70), slöjan bakom är svagt vit.
+  // Kartan: "multiply" gör det vita genomskinligt (som colorkey i videon), slöjan bakom är svagt vit.
   const llBox = h("div", {class: "pll"}, h("i", {class: "pveil"}), llImg);
   // Rutan får kartans egna proportioner, högst 700 x 874 av 1080 x 1920 (som map_size i videon).
   llImg.addEventListener("load", () => {

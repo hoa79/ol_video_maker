@@ -266,9 +266,10 @@ hoppas den kontrollen över.
 
 Valet **Reels för mobilen** i steg 5 gör en kort video på högst 1 minut i stående format
 (9:16) för TikTok, Instagram och Reels. Headcam-filmen fyller hela bilden; eftersom filmen är
-liggande syns mittendelen av den. Livelox-kartan ligger uppe till höger som ett lager ovanpå
-filmen: hela kartan, även det vita, är lite genomskinlig och kanterna tonas ut, så att filmen
-anas igenom. Det vita förblir ljust, även i mörk film som vid natt-OL. Hela
+liggande syns mittendelen av den. Livelox-kartan ligger uppe till höger som ett genomskinligt
+lager: det vita i kartan tas bort, resten av kartan är lite genomskinlig och kanterna tonas
+ut, så att filmen syns igenom. Är filmen mörk, till exempel vid natt-OL, läggs en ljusare
+slöja bakom kartan, så att det vita fortfarande ser vitt ut. Hela
 Livelox-inspelningen syns, inget skärs bort. Har du valt puls, placering, höjd och fart eller
 klocka under **Under videon** i steg 1 ligger den nertill i den korta videon, direkt ovanpå
 filmen utan svart bakgrund. Vill du ha både

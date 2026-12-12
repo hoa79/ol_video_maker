@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from ol_video_maker.core import VideoMakerError
-from ol_video_maker.short_video import (MAP_MARGIN, MAP_MAX_H, MAP_MAX_W, MAP_TOP, MAX_SECONDS,
+from ol_video_maker.short_video import (MAP_VEIL, VEIL_DARK, veil_strength, MAP_MARGIN, MAP_MAX_H, MAP_MAX_W, MAP_TOP, MAX_SECONDS,
                                         W, Clip, ShortJob, add_clip, label, map_size,
                                         render_short, short_path, suggest, total)
 from ol_video_maker.splits import Runner, Splits
@@ -133,10 +133,9 @@ class RenderShort(unittest.TestCase):
         self.assertLessEqual(h, MAP_MAX_H); self.assertLess(w, MAP_MAX_W)
         self.assertEqual((w % 2, h % 2), (0, 0))
 
-    def test_white_in_map_stays_white(self):
-        """#70: det vita i kartan ska förbli vitt (ljust), även när filmen bakom är mörk eller
-        färgad (här röd). Förut gjordes det vita genomskinligt och blev svart vid natt-OL.
-        Kartans linjer (här en svart ruta mitt i) ligger ovanpå, och filmen anas igenom."""
+    def test_white_in_map_is_transparent(self):
+        """#56: det vita i kartan tas bort, så filmen syns igenom (med en svag vit slöja).
+        Kartans linjer (här en svart ruta mitt i) ligger kvar ovanpå filmen."""
         white = os.path.join(self.tmp, "vit.mp4")
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
                         "color=c=white:size=400x500:rate=30:duration=10,"
@@ -149,11 +148,36 @@ class RenderShort(unittest.TestCase):
         render_short(job)
         mw, mh = map_size(400, 500)
         x0 = W - MAP_MARGIN - mw
-        r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 8)     # vitt: nästan vitt
-        self.assertGreater(r, 220); self.assertGreater(g, 170); self.assertGreater(b, 170)
+        r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 8)     # vitt: röd film + slöja
+        self.assertGreater(r, 200); self.assertGreater(g, 50); self.assertLess(g, 150)
         # Svarta rutan syns, men hela kartan är lite genomskinlig (MAP_OPACITY): filmen anas.
         r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 2)
         self.assertLess(r, 130); self.assertGreater(r, 40); self.assertLess(g, 80)
+
+    def test_white_in_map_stays_light_in_dark_film(self):
+        """#70: vid natt-OL (svart film) får kartans genomskinliga vita inte bli svart: slöjan
+        blir starkare när filmen är mörk, så det vita förblir ljust."""
+        night = os.path.join(self.tmp, "GH010002.MP4")
+        make_clip(night, 6, "640x360", "color=c=black")
+        white = os.path.join(self.tmp, "vit.mp4")
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "color=c=white:size=400x500:rate=30:duration=10",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", white],
+                       check=True)
+        out = os.path.join(self.tmp, "kort_natt.mp4")
+        job = ShortJob(headcam_files=[night], livelox_file=white, output_file=out,
+                       clips=[Clip(0.5, 2, "Start")], headcam_sync=1, livelox_sync=0)
+        render_short(job)
+        mw, mh = map_size(400, 500)
+        r, g, b = pixel(out, 1.0, W - MAP_MARGIN - mw // 2, MAP_TOP + mh // 2)
+        self.assertGreater(min(r, g, b), 180)
+
+    def test_veil_strength(self):
+        """Ljus film: den vanliga svaga slöjan. Mörk film: stark slöja. Okänd: den vanliga."""
+        self.assertAlmostEqual(veil_strength(200), MAP_VEIL)
+        self.assertAlmostEqual(veil_strength(10), VEIL_DARK)
+        self.assertAlmostEqual(veil_strength(None), MAP_VEIL)
+        self.assertTrue(MAP_VEIL < veil_strength(65) < VEIL_DARK)
 
     def test_clock_on_top_of_film(self):
         """#57: det som är valt under videon (här klockan) ligger nertill ovanpå filmen, med
