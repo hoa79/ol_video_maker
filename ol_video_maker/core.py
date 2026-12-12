@@ -889,8 +889,9 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
     if pband is not None:
         chains += pband.chains
         chains.append(f"[{pband_canvas}:v]format=yuv420p{pband.overlays},"
-                      f"crop={hc_box_w}:{H - hc_box_h}:0:{hc_box_h}[pband]")
-        overlay += f"[pbase];[pbase][pband]overlay=x=0:y={hc_box_h}:eof_action=repeat"
+                      f"crop={hc_box_w}:{H - hc_box_h}:0:{hc_box_h}[plband]")
+        # Egen etikett: [pband] är pulskurvan, som kan ligga som lager samtidigt (#67).
+        overlay += f"[pbase];[pbase][plband]overlay=x=0:y={hc_box_h}:eof_action=repeat"
         placing_drawn = True
     terrain_drawn = False
     if tband is not None:

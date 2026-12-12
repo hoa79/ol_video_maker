@@ -6,7 +6,7 @@ import unittest
 
 from ol_video_maker.clock_video import ClockTrack
 from ol_video_maker.core import Job, MediaInfo, build_plan, render
-from ol_video_maker.fitfile import HeartRate
+from ol_video_maker.fitfile import HeartRate, Terrain
 from ol_video_maker.layers import (BAND_H, MAX_H, MIN_H, MIN_SRC_W, Box, active_kind,
                                    active_kinds, corner_box, default_box, placements)
 from ol_video_maker.pulse_video import PulseTrack
@@ -169,3 +169,48 @@ class RenderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LabelTest(unittest.TestCase):
+    """Varje etikett i filtergrafen skapas och används precis en gång, oavsett vilken sak som
+    ligger under filmen (två saker fick samma etikett [pband] och blandades ihop)."""
+    def test_every_order_of_all_four(self):
+        import itertools
+        import re
+        from ol_video_maker import splits as S
+        from ol_video_maker.placing_video import PlacingTrack
+        from ol_video_maker.terrain_video import TerrainTrack
+        from test_terrain import T0, hilly
+        hr0, ter = hilly(1800)
+        times = [float(t) for t, _ in hr0]
+        hr = HeartRate(times, [v for _, v in hr0], "lopp.fit",
+                       Terrain(times, [a for a, _ in ter], [s for _, s in ter]))
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "tools", "readme_bilder", "strecktider_paahittade.tsv"),
+                  encoding="utf-8") as f:
+            sp = S.parse(f.read())
+        hc = MediaInfo("GH010001.MP4", 600.0, 1920, 1080, True)
+        ll = MediaInfo("livelox.mp4", 600.0, 1280, 720, False)
+        kinds = ["placing", "pulse", "terrain", "clock"]
+        for order in itertools.permutations(kinds):
+            job = Job([hc.path], ll.path, "ut.mp4", headcam_sync=60, end_time=500,
+                      tail_seconds=20, order=list(order),
+                      pulse=PulseTrack(hr, offset=T0 - 60),
+                      placing=PlacingTrack(sp, [0, 1, 2, 4], me=3, consent=True, race_start=60),
+                      terrain=TerrainTrack(hr, offset=T0 - 60),
+                      clock=ClockTrack(race_start=60.0))
+            with tempfile.TemporaryDirectory() as tmp:
+                plan = build_plan(job, [hc], ll, "libx264", font="/f.ttf", tmpdir=tmp)
+            graph = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+            made, used = {}, {}
+            for chain in graph.split(";"):
+                head = re.match(r"^((?:\[[^\]]+\])*)", chain).group(1)
+                for lab in re.findall(r"\[([^\]:]+)\]", head):
+                    used[lab] = used.get(lab, 0) + 1
+                tail = re.search(r"((?:\[[^\]]+\])*)$", chain).group(1)
+                for lab in re.findall(r"\[([^\]:]+)\]", tail):
+                    made[lab] = made.get(lab, 0) + 1
+            twice = {k: v for k, v in made.items() if v > 1}
+            self.assertEqual(twice, {}, order)
+            self.assertEqual((set(made) ^ set(used)) - {"v"}, set(), order)
+            self.assertEqual({k for k, v in used.items() if v > 1}, set(), order)
