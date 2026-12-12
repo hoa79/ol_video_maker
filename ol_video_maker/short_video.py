@@ -396,8 +396,12 @@ def film_luma(pieces: Sequence[Tuple[MediaInfo, float, float]], flip: bool = Fal
                 info, local, dur = piece
                 break
             t -= piece[2]
-        cmd = [find_tool("ffmpeg"), "-v", "error", "-nostdin", "-ss", f"{local + min(t, dur):.3f}",
-               "-i", info.path, "-frames:v", "1", "-vf",
+        # -noaccurate_seek: den första bilden blir nyckelbilden före tidpunkten, så bara den
+        # avkodas och mätningen går fort även i 4K HEVC (#64). Den kan ligga några sekunder
+        # tidigare, vilket inte spelar någon roll för ljusheten. (-skip_frame nokey gav ingen
+        # bild alls tillsammans med -ss.)
+        cmd = [find_tool("ffmpeg"), "-v", "error", "-nostdin", "-noaccurate_seek",
+               "-ss", f"{local + min(t, dur):.3f}", "-i", info.path, "-frames:v", "1", "-vf",
                f"crop='min(iw,ih*9/16)':'min(ih,iw*16/9)/2':(iw-ow)/2:{y},scale=32:16,format=gray",
                "-f", "rawvideo", "-"]
         try:
@@ -412,7 +416,10 @@ def film_luma(pieces: Sequence[Tuple[MediaInfo, float, float]], flip: bool = Fal
 def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_info: MediaInfo,
                     encoder: str, out: str, fonts: Tuple[Optional[str], Optional[str]],
                     layer: LayerFiles, hwaccel: Optional[str], progress_from: float,
-                    progress_to: float, tmpdir: Optional[str] = None) -> Plan:
+                    progress_to: float, tmpdir: Optional[str] = None,
+                    luma: Optional[float] = None, measure_luma: bool = True) -> Plan:
+    """luma: filmens ljushet i biten om den redan är mätt (render_short mäter varje bit en
+    gång, inte vid varje försök med en ny kodare, #64)."""
     clip = job.clips[index]
     font, bold_font = fonts
     pieces = _pieces(clip, infos)
@@ -463,7 +470,9 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
     chains.append(f"[hcv]{flip}null[base]")
     # Stillbilderna läses en gång och upprepas av loop-filtret (som i pulse_video).
     rep = f"loop=loop=-1:size=1,setpts=N/({FPS})/TB"
-    veil = veil_strength(film_luma(pieces, job.headcam_flip))
+    if luma is None and measure_luma:
+        luma = film_luma(pieces, job.headcam_flip)
+    veil = veil_strength(luma)
     # Slöjan och toningen görs om till videons färgformat redan här, en gång, i stället för
     # i varje bildruta.
     chains += [f"[{i_edge}:v]format=gray,{rep}[edge]",
@@ -568,6 +577,8 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
     try:
         has_band = any(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock))
         layer = write_layer_files(tmp, ll_info, band=has_band)
+        # Filmens ljushet mäts en gång per bit, före försöken med olika kodare.
+        lumas = [film_luma(_pieces(c, infos), job.headcam_flip) for c in job.clips]
         for n_try, (enc, accel) in enumerate(attempts):
             last_try = n_try == len(attempts) - 1
             parts: List[str] = []
@@ -577,7 +588,8 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
                 part = os.path.join(tmp, f"bit_{i + 1:02d}.mp4")
                 a, b = done / whole, (done + lengths[i]) / whole
                 plan = build_clip_plan(job, i, infos, ll_info, enc, part, fonts, layer,
-                                       accel, a, b, tmpdir=os.path.join(tmp, f"band_{i}"))
+                                       accel, a, b, tmpdir=os.path.join(tmp, f"band_{i}"),
+                                       luma=lumas[i], measure_luma=False)
                 if log:
                     log("Kommando: " + " ".join(plan.cmd))
                 cb = None

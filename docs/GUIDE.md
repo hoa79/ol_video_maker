@@ -208,9 +208,10 @@ Du kan alltid klicka på **Tillbaka** och ändra.
       det tar på din dator (tiden räknas ut medan du tittar på sidan). Full HD räcker för de
       flesta. 4K blir skarpare men tar längre tid och ger en större fil. Reels är en kort
       video för mobilen, se **Kort video för mobilen (Reels)** nedan.
-      Filmar kameran med 50 eller 60 bilder per sekund finns **Fler val för 4K** under 4K-valet.
-      Där kan du kryssa i **Snabbare (30 bilder per sekund)**. Då går det ungefär en tredjedel
-      fortare att skapa videon, men snabba rörelser blir lite mindre mjuka.
+      Filmar kameran med 50 eller 60 bilder per sekund visas två val under 4K: **Mjukast**
+      (kamerans bilder per sekund) och **Snabbare** (hälften, till exempel 30). Bredvid står hur
+      lång tid de tar. Snabbare går ungefär 1,5 till 2 gånger så fort, men snabba rörelser blir
+      lite mindre mjuka.
    2. Kontrollera var videon sparas. Klicka på **Ändra…** om du vill spara den någon annanstans.
    3. Klicka på den stora knappen **Skapa videon**.
       Under stapeln står ungefär när videon blir klar, till exempel **Klar ungefär kl. 15:42**.
