@@ -409,5 +409,5 @@ class Speed64(unittest.TestCase):
         fps = {"color=c=black:s=3840x2160:r=2", "color=c=black:s=3840x2160:r=12"}
         self.assertTrue(fps & set(plan.cmd), plan.cmd)
         fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
-        self.assertIn("crop=2560:360:0:1800[pband]", fg)
-        self.assertIn("[pbase][pband]overlay=x=0:y=1800", fg)
+        self.assertIn("crop=2560:360:0:1800[plband]", fg)
+        self.assertIn("[pbase][plband]overlay=x=0:y=1800", fg)

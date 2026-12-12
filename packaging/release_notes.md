@@ -1,4 +1,14 @@
-## Nyheter i version 1.1
+## Nyheter i version 1.2
+
+1. **Flera saker samtidigt i videon:** i steg 1 heter valet nu **I videon**, och du kan
+   kryssa i flera saker samtidigt, till exempel puls, placering och klocka. Det du kryssar i
+   först hamnar under filmen och resten uppe i hörnen.
+2. **Flytta och ändra varje sak för sig:** i steg 4 har varje sak en egen ruta. Klicka på
+   den du vill ändra. Bredd och höjd går att ändra var för sig. **Nertill** lägger saken
+   under filmen och **Återställ alla** lägger tillbaka allt som det var.
+3. **Reels:** sakerna du valt staplas nertill i den korta videon.
+
+## Från version 1.1
 
 1. **Flytta fältet i videon:** puls, placering, höjd och fart eller klocka kan ligga var
    du vill i videon, ovanpå filmen. I steg 4 drar du rutan dit du vill ha den och ändrar
