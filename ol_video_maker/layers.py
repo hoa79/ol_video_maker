@@ -100,6 +100,7 @@ def band_layer(job: Any, kind: str, k: int, src_w: int, out_w: int, out_h: int,
     # de andra ritas direkt i ett fält som är BAND_H högt.
     cw, ch = (FULL_W * k, FULL_H * k) if kind == "placing" else (bw, bh)
     i_canvas = cmd.count("-i")
+    canvas_at = len(cmd)
     cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", f"color=c=black:s={cw}x{ch}:r={fps}"]
     first = cmd.count("-i")
     chains: List[str] = []
@@ -113,6 +114,9 @@ def band_layer(job: Any, kind: str, k: int, src_w: int, out_w: int, out_h: int,
         b = build_placing(job.placing, tmpdir, k, src_w, start, length, first,
                           (font, bold_font), escape)
         ov = b.overlays
+        # Placeringen ändras bara några gånger per sekund: rita duken, beskärningen och
+        # skuggan i den farten i stället för i videons (#64). overlay upprepar bilden.
+        cmd[canvas_at + 5] = f"color=c=black:s={cw}x{ch}:r={b.fps}"
     elif kind == "terrain":
         from .terrain_video import build_band as build_terrain
         b = build_terrain(job.terrain, tmpdir, k, bw, ch, start, length, first,

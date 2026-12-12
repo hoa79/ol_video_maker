@@ -69,7 +69,7 @@ PREVIEW_SECONDS = 20   # längd på provvideor
 PREVIEW_PREFIX = "OL_Video_provvideo_"
 BENCH_SECONDS = 6.0    # så lång provbit som skapas för att mäta datorns hastighet
 MODES = ("1", "2", "2f")  # Full HD, 4K, 4K med halva bildfrekvensen
-FAST_FACTOR = 1.45       # så mycket fortare halva bildfrekvensen gick (4K, riktig GoPro-film)
+FAST_FACTOR = 1.6        # så mycket fortare halva bildfrekvensen gick (4K, riktig GoPro-film: 1,45-1,73)
 MIN_LEARN_SECONDS = 20.0  # kortare videor än så används inte för att lära sig hastigheten
 LW_MIN, LW_MAX = 320, 960
 MAX_FRAME = (1920, 1080)
@@ -1188,7 +1188,7 @@ class State:
             if not self._can_fast():
                 speed = self.speeds.get("2")
             elif self.speeds.get("2"):
-                # Inte uppmätt än: halva bildfrekvensen gick ca 45 % fortare på en riktig dator.
+                # Inte uppmätt än: halva bildfrekvensen gick 45-73 % fortare på en riktig dator (#64).
                 speed = self.speeds["2"] * FAST_FACTOR
         if not speed:
             return None

@@ -388,3 +388,26 @@ class Speed64(unittest.TestCase):
         for fps in ("30/1", "25/1", "60000/1001", "15/1", "50/1"):
             self.assertEqual(standard_fps(fps), fps)
         self.assertEqual(standard_fps("1000/33"), "1000/33")
+
+    def test_placing_drawn_at_low_fps(self):
+        # Placeringen ändras bara varannan halvsekund: den ritas på en egen duk i 2 bilder
+        # per sekund (12 med figurer) och läggs under filmen, inte på varje 4K-bild.
+        from ol_video_maker import splits as S
+        from ol_video_maker.core import MediaInfo, build_plan
+        from ol_video_maker.placing_video import PlacingTrack
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        tsv = os.path.join(here, "tools", "readme_bilder", "strecktider_paahittade.tsv")
+        with open(tsv, encoding="utf-8") as f:
+            sp = S.parse(f.read())
+        hc = MediaInfo("GX010001.MP4", 4000.0, 3840, 2160, True, "60000/1001", "hevc")
+        ll = MediaInfo("livelox.mp4", 4000.0, 1920, 1080, False, "30/1")
+        job = Job([hc.path], ll.path, "ut.mp4", headcam_sync=1200, livelox_sync=0, lead_in=0,
+                  end_time=1210, scale=2,
+                  placing=PlacingTrack(sp, [0, 1, 2, 4], me=3, consent=True, race_start=300))
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = build_plan(job, [hc], ll, "libx264", tmpdir=tmp)
+        fps = {"color=c=black:s=3840x2160:r=2", "color=c=black:s=3840x2160:r=12"}
+        self.assertTrue(fps & set(plan.cmd), plan.cmd)
+        fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+        self.assertIn("crop=2560:360:0:1800[pband]", fg)
+        self.assertIn("[pbase][pband]overlay=x=0:y=1800", fg)

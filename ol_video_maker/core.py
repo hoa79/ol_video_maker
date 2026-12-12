@@ -769,6 +769,11 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         pband = build_placing(job.placing, tmpdir, k, hc_box_w // k, start, duration, first,
                               (font, bold_font), _escape_filter_value)
         cmd += pband.inputs
+        # Fältet ritas på en svart duk i pband.fps bilder per sekund (#64) och läggs sedan
+        # under filmen; overlay visar samma bild tills nästa kommer.
+        pband_canvas = cmd.count("-i")
+        cmd += ["-f", "lavfi", "-t", f"{duration + 1:.3f}", "-i",
+                f"color=c=black:s={W}x{H}:r={pband.fps}"]
     if job.pulse is not None and box is None:
         from .pulse_video import BAND_H, build_band
         hc_box_h = H - BAND_H * k
@@ -874,8 +879,10 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         pulse_drawn = True
     placing_drawn = False
     if pband is not None:
-        overlay += pband.overlays
         chains += pband.chains
+        chains.append(f"[{pband_canvas}:v]format=yuv420p{pband.overlays},"
+                      f"crop={hc_box_w}:{H - hc_box_h}:0:{hc_box_h}[pband]")
+        overlay += f"[pbase];[pbase][pband]overlay=x=0:y={hc_box_h}:eof_action=repeat"
         placing_drawn = True
     terrain_drawn = False
     if tband is not None:
