@@ -34,6 +34,9 @@ class Mapping(unittest.TestCase):
         self.assertEqual(livelox_slowdown(1.0, "30"), "")
         self.assertEqual(livelox_slowdown(4.0, "30000/1001"),
                          "setpts=(PTS-STARTPTS)*4,framerate=fps=30000/1001,")
+        # Kamerans 60 bilder per sekund: toningen görs i högst 30 (#64, mycket snabbare).
+        self.assertEqual(livelox_slowdown(4.0, "60000/1001"),
+                         "setpts=(PTS-STARTPTS)*4,framerate=fps=30,")
 
     def test_guess_whole_lengths(self):
         # Headcam-filmen har bara loppet

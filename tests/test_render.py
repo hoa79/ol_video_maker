@@ -362,3 +362,69 @@ class EncoderSettings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GpuScale(unittest.TestCase):
+    """Skalning i grafikkortet (#64): 4K-bilderna görs små innan de kopieras till processorn."""
+
+    def setUp(self):
+        from ol_video_maker.core import MediaInfo
+        self.infos = [MediaInfo(p, 100.0, 3840, 2160, True, "60000/1001", "hevc")
+                      for p in ("GX010001.MP4", "GX020001.MP4")]
+        self.ll = MediaInfo("livelox.mp4", 400.0, 1920, 1080, False, "30/1")
+
+    def plan(self, infos=None, **kw):
+        from ol_video_maker.core import build_plan
+        infos = infos or self.infos[:1]
+        job = Job([i.path for i in infos], self.ll.path, "ut.mp4", livelox_sync=0,
+                  lead_in=0, scale=1)
+        return build_plan(job, infos, self.ll, "h264_amf", **kw)
+
+    def test_fit_size(self):
+        from ol_video_maker.core import fit_size
+        self.assertEqual(fit_size(3840, 2160, 1280, 1080), (1280, 720))
+        self.assertEqual(fit_size(2160, 3840, 1280, 1080), (608, 1080))
+        self.assertEqual(fit_size(3840, 2160, 2560, 2160), (2560, 1440))
+
+    def test_scaled_on_gpu_before_download(self):
+        plan = self.plan(hwaccel="d3d11va", gpu_scale=True)
+        self.assertTrue(plan.gpu_scale)
+        self.assertIn("-hwaccel_output_format", plan.cmd)
+        fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+        self.assertIn("[0:v:0]scale_d3d11=width=1280:height=720:format=nv12,hwdownload,"
+                      "format=nv12,", fg)
+
+    def test_each_chapter_file_scaled(self):
+        from ol_video_maker.core import build_plan
+        job = Job([i.path for i in self.infos], self.ll.path, "ut.mp4", headcam_sync=90,
+                  livelox_sync=0, lead_in=0, end_time=110)
+        plan = build_plan(job, self.infos, self.ll, "h264_amf", hwaccel="d3d11va",
+                          gpu_scale=True)
+        fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+        self.assertEqual(plan.cmd.count("-hwaccel_output_format"), 2)
+        self.assertEqual(fg.count("scale_d3d11=width=1280:height=720"), 2)
+
+    def test_not_without_d3d11va(self):
+        for accel in (None, "dxva2"):
+            plan = self.plan(hwaccel=accel, gpu_scale=True)
+            self.assertFalse(plan.gpu_scale)
+            self.assertNotIn("-hwaccel_output_format", plan.cmd)
+            self.assertNotIn("scale_d3d11", " ".join(plan.cmd))
+
+    def test_choose_gpu_scale_needs_d3d11va(self):
+        from ol_video_maker import core
+        self.assertFalse(core.choose_gpu_scale(self.infos[0], None))
+        self.assertFalse(core.choose_gpu_scale(self.infos[0], "dxva2"))
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"OLVM_NO_GPU_SCALE": "1"}):
+            self.assertFalse(core.choose_gpu_scale(self.infos[0], "d3d11va"))
+
+    def test_livelox_scaled_before_slowdown(self):
+        from ol_video_maker.core import build_plan
+        job = Job([self.infos[0].path], self.ll.path, "ut.mp4", livelox_sync=0, lead_in=0,
+                  livelox_speed=4.0)
+        plan = build_plan(job, self.infos[:1], self.ll, "libx264")
+        fg = plan.cmd[plan.cmd.index("-filter_complex") + 1]
+        ll = next(c for c in fg.split(";") if c.startswith("[2:v]") or c.startswith("[1:v]"))
+        self.assertLess(ll.index("scale="), ll.index("setpts="))
+        self.assertIn("framerate=fps=30[ll]", ll)
