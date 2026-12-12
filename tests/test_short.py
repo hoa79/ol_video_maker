@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from ol_video_maker.core import VideoMakerError
-from ol_video_maker.short_video import (MAP_MARGIN, MAP_MAX_H, MAP_MAX_W, MAP_TOP, MAX_SECONDS,
+from ol_video_maker.short_video import (MAP_VEIL, VEIL_DARK, veil_strength, MAP_MARGIN, MAP_MAX_H, MAP_MAX_W, MAP_TOP, MAX_SECONDS,
                                         W, Clip, ShortJob, add_clip, label, map_size,
                                         render_short, short_path, suggest, total)
 from ol_video_maker.splits import Runner, Splits
@@ -153,6 +153,31 @@ class RenderShort(unittest.TestCase):
         # Svarta rutan syns, men hela kartan är lite genomskinlig (MAP_OPACITY): filmen anas.
         r, g, b = pixel(out, 1.0, x0 + mw // 2, MAP_TOP + mh // 2)
         self.assertLess(r, 130); self.assertGreater(r, 40); self.assertLess(g, 80)
+
+    def test_white_in_map_stays_light_in_dark_film(self):
+        """#70: vid natt-OL (svart film) får kartans genomskinliga vita inte bli svart: slöjan
+        blir starkare när filmen är mörk, så det vita förblir ljust."""
+        night = os.path.join(self.tmp, "GH010002.MP4")
+        make_clip(night, 6, "640x360", "color=c=black")
+        white = os.path.join(self.tmp, "vit.mp4")
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "color=c=white:size=400x500:rate=30:duration=10",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", white],
+                       check=True)
+        out = os.path.join(self.tmp, "kort_natt.mp4")
+        job = ShortJob(headcam_files=[night], livelox_file=white, output_file=out,
+                       clips=[Clip(0.5, 2, "Start")], headcam_sync=1, livelox_sync=0)
+        render_short(job)
+        mw, mh = map_size(400, 500)
+        r, g, b = pixel(out, 1.0, W - MAP_MARGIN - mw // 2, MAP_TOP + mh // 2)
+        self.assertGreater(min(r, g, b), 180)
+
+    def test_veil_strength(self):
+        """Ljus film: den vanliga svaga slöjan. Mörk film: stark slöja. Okänd: den vanliga."""
+        self.assertAlmostEqual(veil_strength(200), MAP_VEIL)
+        self.assertAlmostEqual(veil_strength(10), VEIL_DARK)
+        self.assertAlmostEqual(veil_strength(None), MAP_VEIL)
+        self.assertTrue(MAP_VEIL < veil_strength(65) < VEIL_DARK)
 
     def test_clock_on_top_of_film(self):
         """#57: det som är valt under videon (här klockan) ligger nertill ovanpå filmen, med
