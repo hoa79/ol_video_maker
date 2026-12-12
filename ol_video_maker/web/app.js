@@ -1677,13 +1677,13 @@ const CreatePage = {
     // 4K: två val under kortet (skiss A, #64): kamerans bildfrekvens eller halva (snabbare).
     const fpsOpt = (fast) => {
       const t = h("span");
-      const el = h("button", {class: "fopt", onclick: () => api("set_fast", {on: fast})},
+      const el = h("button", {class: "fopt", role: "radio", onclick: () => api("set_fast", {on: fast})},
         h("span", {class: "radio"}), h("div", {}, h("b", {}, fast ? "Snabbare" : "Mjukast"), t));
       return {el, t};
     };
     this.fpsSmooth = fpsOpt(false); this.fpsFast = fpsOpt(true);
     this.fastNote = h("div", {class: "fpsnote"}, "Snabbare: rörelserna blir lite mindre mjuka och filen mindre.");
-    this.more = h("div", {class: "fps4k"}, this.fpsSmooth.el, this.fpsFast.el, this.fastNote);
+    this.more = h("div", {class: "fps4k", role: "radiogroup", "aria-label": "Bilder per sekund i 4K"}, this.fpsSmooth.el, this.fpsFast.el, this.fastNote);
     // Reels: bitarna som är med (förslaget), och en knapp för att ändra dem.
     this.phone = makePhone();
     this.strip = h("div", {class: "cliptl"}); this.marks = h("div", {class: "tlmarks"});
@@ -1779,6 +1779,7 @@ const CreatePage = {
     this.fpsFast.t.innerHTML = nb(`${S.fpsFast || 30} bilder per sekund`) + tid(e2f);
     for (const [o, on] of [[this.fpsSmooth, !S.fast4k], [this.fpsFast, !!S.fast4k]]) {
       o.el.className = "fopt" + (on ? " on" : "");
+      o.el.setAttribute("aria-checked", on ? "true" : "false");
       o.el.disabled = S.running;
     }
     // Reels: steget "Bitar" kommer in som nummer 2, och de andra flyttar ett steg.

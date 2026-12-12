@@ -400,7 +400,8 @@ def film_luma(pieces: Sequence[Tuple[MediaInfo, float, float]], flip: bool = Fal
         # avkodas och mätningen går fort även i 4K HEVC (#64). Den kan ligga några sekunder
         # tidigare, vilket inte spelar någon roll för ljusheten. (-skip_frame nokey gav ingen
         # bild alls tillsammans med -ss.)
-        cmd = [find_tool("ffmpeg"), "-v", "error", "-nostdin", "-noaccurate_seek", "-ss", f"{local + min(t, dur):.3f}", "-i", info.path, "-frames:v", "1", "-vf",
+        cmd = [find_tool("ffmpeg"), "-v", "error", "-nostdin", "-noaccurate_seek",
+               "-ss", f"{local + min(t, dur):.3f}", "-i", info.path, "-frames:v", "1", "-vf",
                f"crop='min(iw,ih*9/16)':'min(ih,iw*16/9)/2':(iw-ow)/2:{y},scale=32:16,format=gray",
                "-f", "rawvideo", "-"]
         try:
