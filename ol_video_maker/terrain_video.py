@@ -341,9 +341,9 @@ def build_band(track: TerrainTrack, tmpdir: str, k: int, box_w: int, H: int, sta
                f":fontcolor=0x99aaaa:x={leg_x + lw}-text_w:y={leg_y + lh + 6 * k}")
         top_alt, bot_alt = a_hi - (a_hi - a_lo) * pad / gh, a_lo + (a_hi - a_lo) * pad / gh
         ov += (f",drawtext=fontfile='{f2}':text='{top_alt:.0f} m':expansion=none"
-               f":fontsize={14 * k}:fontcolor=0x777777:x={gx + gw + 8 * k}:y={gy + pad - 7 * k}")
+               f":fontsize={14 * k}:fontcolor=0xbbbbbb:x={gx + gw + 8 * k}:y={gy + pad - 7 * k}")
         ov += (f",drawtext=fontfile='{f2}':text='{bot_alt:.0f} m':expansion=none"
-               f":fontsize={14 * k}:fontcolor=0x777777:x={gx + gw + 8 * k}"
+               f":fontsize={14 * k}:fontcolor=0xbbbbbb:x={gx + gw + 8 * k}"
                f":y={gy + gh - pad - 7 * k}")
     files = [color_img, grey_img, legend, pointer, cmd_file, folder]
     return Band(inputs=inputs, chains=chains, overlays=ov, files=files, first_pace=first_pace,

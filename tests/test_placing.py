@@ -101,6 +101,43 @@ class ParseTest(unittest.TestCase):
         sp = S.parse(text)
         self.assertEqual(sp.lengths, [1.0, 1.0, 1.0, 1.0])
 
+    def test_lengths_with_thousands_and_km(self):
+        # Sträckor över en kilometer: tusentalsavgränsare (även hårt mellanslag) och km.
+        for cells in (["1 020 m", "300 m", "2\u00a0500 m", "100 m"],
+                      ["1.020 m", "300 m", "2,500 m", "100 m"],
+                      ["1,02 km", "0,3 km", "2.5 km", "0.1 km"]):
+            text = EXEMPEL.replace("500 m", "A").replace("300 m", "B").replace("200 m", "C") \
+                .replace("100 m", "D")
+            for k, c in zip("ABCD", cells):
+                text = text.replace(f"\t{k}\t", f"\t{c}\t")
+            sp = S.parse(text)
+            self.assertEqual([round(v) for v in sp.lengths], [1020, 300, 2500, 100], cells)
+
+    def test_one_missing_length_keeps_the_others(self):
+        # Saknas en längd ska de andra sträckorna ändå få sina längder (inte alla lika).
+        text = EXEMPEL.replace("\t200 m\t", "\t\t")
+        sp = S.parse(text)
+        self.assertEqual(sp.lengths, [500, 300, 300, 100])
+        text = EXEMPEL.replace("\t100 m\t", "\t\t")   # sista sträckan till mål saknas
+        self.assertEqual(S.parse(text).lengths, [500, 300, 200, 1000 / 3])
+
+    def test_unreasonable_lengths_are_ignored(self):
+        for cell in ("0 m", "100 001 m", "101 km", "1e400 km", "9" * 30 + " m"):
+            self.assertIsNone(S.parse_length(cell), cell)
+        self.assertEqual(S.parse_length("100 000 m"), 100000)
+
+    def test_long_cells_are_not_lengths(self):
+        self.assertIsNone(S.parse_length("1" + " 1" * 40 + "x m"))
+        self.assertIsNone(S.parse_length("1 " * 20 + "m"))
+        self.assertEqual(S.parse_length("1 020 m"), 1020)
+
+    def test_positions_follow_lengths(self):
+        # Kontrollernas lägen på linjen följer metrarna: 500/1100, 800/1100, 1000/1100.
+        sp = S.parse(EXEMPEL)
+        r = sp.runners[0]
+        pos = [S.moment(sp, r, t).pos for t in r.splits]
+        self.assertEqual([round(p, 4) for p in pos], [round(v / 1100, 4) for v in (500, 800, 1000, 1100)])
+
     def test_short_names(self):
         self.assertEqual(S.short_names(["Ylva Mård", "Jonte Kvist", "Jonte Kalm", "Kim"]),
                          ["Ylva M.", "Jonte Kv.", "Jonte Ka.", "Kim"])

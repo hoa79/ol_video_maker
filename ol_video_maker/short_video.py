@@ -46,6 +46,8 @@ MAP_MAX_W, MAP_MAX_H = 700, 874   # största kartan uppe till höger (D2)
 MAP_MARGIN = 10             # avstånd till högerkanten
 MAP_TOP = 30                # avstånd till överkanten
 MAP_EDGE = 80               # så brett kartans kanter tonas ut (px)
+MAP_OPACITY = 0.65           # hela kartan är lite genomskinlig, så att sjöar och öppen mark
+                            # inte döljer filmen (simon 2026-12-11)
 MAP_VEIL = 0.35             # den vita slöjan bakom kartan (0 = ingen, 1 = helt vit)
 KEY_SIMILARITY = 0.12       # colorkey: så nära vitt som blir helt genomskinligt
 KEY_BLEND = 0.18            # och mjuk övergång därifrån (inga taggiga kanter)
@@ -298,7 +300,7 @@ def mask_image(w: int, h: int) -> bytes:
     (efter colorkey) multipliceras med den, så att även färgade ytor tonas ut mot filmen."""
     fx, fy = _feather(w, h)
     head = b"P5\n%d %d\n255\n" % (w, h)
-    return head + b"".join(bytes(int(255 * fx[x] * fy[y] + 0.5) for x in range(w))
+    return head + b"".join(bytes(int(255 * MAP_OPACITY * fx[x] * fy[y] + 0.5) for x in range(w))
                            for y in range(h))
 
 
@@ -336,7 +338,7 @@ def write_layer_files(folder: str, ll_info: MediaInfo, band: bool = False) -> La
     mw, mh = map_size(ll_info.width or 16, ll_info.height or 9)
     sh = SHADE_BAND_H if band else SHADE_H
     paths = []
-    for name, data in (("kant.pgm", mask_image(mw, mh)), ("slöja.pam", veil_image(mw, mh)),
+    for name, data in (("kant.pgm", mask_image(mw, mh)), ("sloja.pam", veil_image(mw, mh)),
                        ("toning.pam", shade_image(sh))):
         path = os.path.join(folder, name)
         with open(path, "wb") as f:
@@ -347,7 +349,7 @@ def write_layer_files(folder: str, ll_info: MediaInfo, band: bool = False) -> La
 
 def _band_chain(job: ShortJob, start: float, length: float,
                 fonts: Tuple[Optional[str], Optional[str]], cmd: List[str],
-                tmpdir: Optional[str]) -> Optional[Tuple[List[str]]]:
+                tmpdir: Optional[str]) -> Optional[List[str]]:
     """Lägger till inputs i cmd och returnerar filterkedjorna som skapar [band] (W x BAND_OUT_H,
     genomskinlig bakgrund), eller None om inget är valt under videon. Samma lager som när
     fältet flyttas i den vanliga videon (layers.py, #29)."""
@@ -359,7 +361,7 @@ def _band_chain(job: ShortJob, start: float, length: float,
         tmpdir = tempfile.mkdtemp(prefix="olvm_kort_band_")
     chains, _ = band_layer(job, kind, 1, BAND_SRC_W, W, BAND_OUT_H, start, length, FPS, fonts,
                            cmd, tmpdir, _escape_filter_value, label="band")
-    return (chains,)
+    return chains
 
 
 def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_info: MediaInfo,
@@ -448,7 +450,7 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
          f"[m1][shade]overlay=x=0:y={H - layer.shade_h}[m2];"
          f"[m2][bar]overlay=x={BAR_X}:y={BAR_Y}:eof_action=repeat")
     if band is not None:
-        chains += band[0]
+        chains += band
         v += f"[m3];[m3][band]overlay=x=0:y={BAND_Y}"
     if font and job.credit_text:
         f2 = _escape_filter_value(font)
