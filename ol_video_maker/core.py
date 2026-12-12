@@ -250,6 +250,7 @@ class MediaInfo:
     has_audio: bool
     fps: str = "30"  # bildfrekvens som ffmpeg-bråk, t.ex. "60000/1001"
     codec: str = ""  # t.ex. "hevc" eller "h264"
+    rotation: int = 0  # grader enligt filens metadata (0 för nästan alla headcams)
 
 
 def _to_float(value) -> Optional[float]:
@@ -306,7 +307,7 @@ def probe(path: str) -> MediaInfo:
             fps = val
             break
     return MediaInfo(path=path, duration=dur, width=w, height=h, has_audio=has_audio, fps=fps,
-                     codec=str(video.get("codec_name") or ""))
+                     codec=str(video.get("codec_name") or ""), rotation=rot % 360)
 
 
 def available_encoders() -> List[str]:
@@ -390,6 +391,49 @@ def choose_hwaccel(info: "MediaInfo") -> Optional[str]:
         if _hw_cache[key]:
             return accel
     return None
+
+
+def gpu_scale_allowed() -> bool:
+    return hardware_allowed() and os.environ.get("OLVM_NO_GPU_SCALE", "").strip() not in (
+        "1", "true", "ja")
+
+
+def fit_size(src_w: int, src_h: int, box_w: int, box_h: int) -> Tuple[int, int]:
+    """Största jämna storlek med filmens form som får plats i rutan (som scale med
+    force_original_aspect_ratio=decrease och force_divisible_by=2)."""
+    if src_w <= 0 or src_h <= 0:
+        return _even(box_w), _even(box_h)
+    f = min(box_w / src_w, box_h / src_h)
+    return max(2, _even(round(src_w * f))), max(2, _even(round(src_h * f)))
+
+
+def gpu_scale_chain(w: int, h: int) -> str:
+    """Filter som gör om grafikkortets 4K-bilder till rutans storlek innan de kopieras till
+    processorn: kopian blir en fjärdedel så stor och processorn slipper skala 4K-bilder."""
+    return f"scale_d3d11=width={w}:height={h}:format=nv12,hwdownload,format=nv12,"
+
+
+def choose_gpu_scale(info: "MediaInfo", hwaccel: Optional[str]) -> bool:
+    """Om headcam-filmen kan skalas på grafikkortet (Windows, d3d11va och ffmpeg 8 eller
+    senare). Provas med en kort skalning av filens början, precis som avkodningen."""
+    if hwaccel != "d3d11va" or not gpu_scale_allowed() or info.rotation:
+        return False
+    if not has_filter("scale_d3d11"):
+        return False
+    key = ("gpuscale", find_tool("ffmpeg"), info.codec, info.width, info.height)
+    if key not in _hw_cache:
+        w, h = fit_size(info.width, info.height, 1280, 720)
+        cmd = [find_tool("ffmpeg"), "-hide_banner", "-v", "error", "-nostdin",
+               "-hwaccel", "d3d11va", "-hwaccel_output_format", "d3d11", "-t", "0.5",
+               "-i", info.path, "-map", "0:v:0", "-vf", gpu_scale_chain(w, h).rstrip(","),
+               "-f", "null", "-"]
+        try:
+            res = _run_hidden(cmd, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=30)
+            _hw_cache[key] = res.returncode == 0 and not (res.stderr or "").strip()
+        except (subprocess.TimeoutExpired, VideoMakerError):
+            _hw_cache[key] = False
+    return _hw_cache[key]
 
 
 # Bithastighet för kodare utan CRF (grafikkortets kodare m.fl.). YouTube rekommenderar
@@ -500,6 +544,7 @@ class Plan:
     duration: float
     encoder: str
     hwaccel: Optional[str] = None
+    gpu_scale: bool = False
     temp_files: List[str] = field(default_factory=list)
     credit_drawn: bool = False
     pulse_drawn: bool = False
@@ -515,6 +560,7 @@ def _even(x: float) -> int:
 LIVELOX_SPEED_MIN = 1.0
 LIVELOX_SPEED_MAX = 32.0
 LIVELOX_SPEEDS = (1, 2, 4, 8, 16)   # knapparna i steg 1
+LIVELOX_BLEND_FPS = 30
 
 
 def livelox_seek(hc_time: float, headcam_sync: float, livelox_sync: float, speed: float,
@@ -536,6 +582,11 @@ def livelox_slowdown(speed: float, fps: str) -> str:
     kartan hoppar (billigt: kartan är liten jämfört med headcam-filmen)."""
     if abs(speed - 1.0) < 1e-6:
         return ""
+    # Toningen görs med högst LIVELOX_BLEND_FPS bilder per sekund; overlay visar sedan samma
+    # kartbild i flera bildrutor. Att tona i 60 bilder per sekund tog lika lång tid som allt
+    # annat tillsammans (#64) och syns inte på en karta som rör sig långsamt.
+    if _fps_value(fps) > LIVELOX_BLEND_FPS:
+        fps = str(LIVELOX_BLEND_FPS)
     return f"setpts=(PTS-STARTPTS)*{speed:g},framerate=fps={fps},"
 
 
@@ -626,7 +677,8 @@ def pulse_overlays(b, k: int, H: int, font: Optional[str], bold_font: Optional[s
 
 def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: MediaInfo,
                encoder: str, font: Optional[str] = None, bold_font: Optional[str] = None,
-               tmpdir: Optional[str] = None, hwaccel: Optional[str] = None) -> Plan:
+               tmpdir: Optional[str] = None, hwaccel: Optional[str] = None,
+               gpu_scale: bool = False) -> Plan:
     if not headcam_infos:
         raise VideoMakerError("Välj minst en headcam-fil.")
     total_hc = sum(i.duration for i in headcam_infos)
@@ -684,11 +736,15 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         offset = file_end
     if not segments:  # avrundning: ta sista filen
         segments.append((headcam_infos[-1], max(0.0, headcam_infos[-1].duration - duration)))
+    gpu_scale = gpu_scale and hwaccel == "d3d11va"
     for info, local_start in segments:
         if hwaccel:
-            # Grafikkortet avkodar 4K-filmen; bilderna kopieras sedan till processorn
-            # för skalning och montering (det är billigt jämfört med avkodningen).
+            # Grafikkortet avkodar 4K-filmen. Med gpu_scale stannar bilderna i grafikkortet
+            # tills de skalats ner till rutans storlek (#64); annars kopieras hela 4K-bilden
+            # till processorn för skalning och montering.
             cmd += ["-hwaccel", hwaccel]
+            if gpu_scale:
+                cmd += ["-hwaccel_output_format", "d3d11"]
         cmd += ["-ss", f"{local_start:.3f}", "-i", info.path]
     n_hc = len(segments)
     ll_idx = n_hc
@@ -776,9 +832,15 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
 
     hc_fit_h = hc_box_h
 
+    def gpu(i: int) -> str:
+        if not gpu_scale:
+            return ""
+        info = segments[i][0]
+        return gpu_scale_chain(*fit_size(info.width, info.height, hc_box_w, hc_fit_h))
+
     chains: List[str] = []
     if n_hc == 1:
-        hc_v = f"[0:v:0]fps={out_fps}," if reduce_fps else "[0:v:0]"
+        hc_v = (f"[0:v:0]fps={out_fps}," if reduce_fps else "[0:v:0]") + gpu(0)
         audio_map = "0:a:0" if hc_audio else f"{ll_idx + 1}:a:0"
     else:
         # concat-filtret kräver samma bildstorlek, SAR, bildfrekvens och ljudformat i alla
@@ -789,7 +851,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         for i in range(n_hc):
             early = f"fps={fps}," if reduce_fps else ""
             chains.append(
-                f"[{i}:v:0]{early}scale={hc_box_w}:{hc_fit_h}:force_original_aspect_ratio=decrease"
+                f"[{i}:v:0]{early}{gpu(i)}scale={hc_box_w}:{hc_fit_h}:force_original_aspect_ratio=decrease"
                 f":force_divisible_by=2,pad={hc_box_w}:{hc_fit_h}:(ow-iw)/2:(oh-ih)/2:color=black,"
                 f"setsar=1,fps={fps},format=yuv420p[hv{i}]"
             )
@@ -812,10 +874,11 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         f"pad={W}:{H}:0:'min((oh-ih)/2,{hc_box_h}-ih)':color=black,"
         f"format=yuv420p[base]"
     )
+    # Kartan skalas först och saktas ner sedan: toningen i livelox_slowdown blir då billig.
     ll_chain = (
-        f"[{ll_idx}:v]{livelox_slowdown(job.livelox_speed, out_fps)}scale={lw}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-        f"setsar=1,format=yuv420p"
-    )
+        f"[{ll_idx}:v]scale={lw}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+        f"setsar=1,format=yuv420p,{livelox_slowdown(job.livelox_speed, out_fps)}"
+    ).rstrip(",")
     if ll_delay > 0:
         ll_chain += f",tpad=start_duration={ll_delay:.3f}:start_mode=add:color=black"
     ll_chain += "[ll]"
@@ -880,7 +943,7 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
         job.output_file,
     ]
     return Plan(cmd=cmd, duration=duration, encoder=encoder, hwaccel=hwaccel,
-                temp_files=temp_files, credit_drawn=credit_drawn, pulse_drawn=pulse_drawn,
+                gpu_scale=gpu_scale, temp_files=temp_files, credit_drawn=credit_drawn, pulse_drawn=pulse_drawn,
                 placing_drawn=placing_drawn, terrain_drawn=terrain_drawn,
                 clock_drawn=clock_drawn)
 
@@ -972,16 +1035,20 @@ def render(job: Job, progress: Optional[ProgressCallback] = None,
     # det går fel: en gång till med bara processorn, precis som tidigare versioner.
     encoder = choose_encoder(job.encoder)
     hwaccel = choose_hwaccel(hc_infos[0])
-    attempts = [(encoder, hwaccel)]
+    attempts = []
+    if hwaccel and all(choose_gpu_scale(i, hwaccel) for i in hc_infos):
+        attempts.append((encoder, hwaccel, True))
+    attempts.append((encoder, hwaccel, False))
     if hwaccel or is_hardware_encoder(encoder):
-        attempts.append((choose_encoder(job.encoder, hardware=False), None))
+        attempts.append((choose_encoder(job.encoder, hardware=False), None, False))
 
-    for n, (enc, accel) in enumerate(attempts):
+    for n, (enc, accel, gscale) in enumerate(attempts):
         last = n == len(attempts) - 1
         plan = build_plan(job, hc_infos, ll_info, enc, font=font, bold_font=bold_font,
-                          hwaccel=accel)
+                          hwaccel=accel, gpu_scale=gscale)
         if log:
-            log("Kodare: " + enc + (f", avkodning: {accel}" if accel else ""))
+            log("Kodare: " + enc + (f", avkodning: {accel}" if accel else "")
+                + (", skalning: grafikkortet" if gscale else ""))
             if job.credit_text and not plan.credit_drawn:
                 log("Källtexten kunde inte ritas (typsnitt eller drawtext saknas).")
             log("Kommando: " + " ".join(plan.cmd))
@@ -994,7 +1061,8 @@ def render(job: Job, progress: Optional[ProgressCallback] = None,
         _remove(job.output_file)  # ta bort halvfärdig fil
         if not last:
             if log:
-                log("Grafikkortet klarade inte videon. Försöker igen med processorn.")
+                log("Grafikkortet klarade inte videon. Försöker igen "
+                    + ("utan skalning i grafikkortet." if gscale else "med processorn."))
             if progress:
                 progress(0.0)
             continue
