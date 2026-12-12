@@ -221,3 +221,31 @@ class RenderShort(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LumaOnce(unittest.TestCase):
+    """Ljusheten mäts en gång per bit, inte vid varje kodarförsök (#64)."""
+
+    def test_measured_once_per_clip(self):
+        from unittest import mock
+        from ol_video_maker import short_video as sv
+        calls = []
+        real = sv.film_luma
+
+        def counting(pieces, flip=False, samples=3):
+            calls.append(len(pieces))
+            return real(pieces, flip, samples)
+        with tempfile.TemporaryDirectory() as tmp:
+            hc = os.path.join(tmp, "hc.mp4")
+            ll = os.path.join(tmp, "ll.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc2=s=640x360:r=30:d=4", "-pix_fmt", "yuv420p", hc], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc2=s=320x480:r=30:d=4", "-pix_fmt", "yuv420p", ll], check=True)
+            job = sv.ShortJob([hc], ll, os.path.join(tmp, "ut.mp4"), headcam_sync=0,
+                              livelox_sync=0, clips=[sv.Clip(0.0, 1.0), sv.Clip(2.0, 3.0)])
+            # Första försöket (grafikkortet) går fel, andra (processorn) lyckas.
+            with mock.patch.object(sv, "film_luma", counting), \
+                    mock.patch.object(sv, "choose_hwaccel", return_value="olvm_finns_inte"):
+                sv.render_short(job)
+        self.assertEqual(len(calls), 2)
