@@ -25,7 +25,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, List, Optional, Sequence, Tuple
 
 from .core import (DEFAULT_CREDIT, MediaInfo, Plan, ProgressCallback, VideoMakerError,
@@ -68,6 +68,10 @@ BAR_H = 12
 BAR_Y = BOTTOM_Y + 50       # förloppsstapeln, med marginal på sidorna
 BAR_X = 48
 BAND_Y = BOTTOM_Y - BAND_OUT_H  # ligger direkt ovanför källan och förloppet
+# Flera saker samtidigt (#67) staplas nertill, den första närmast förloppet. Varje rad blir
+# då lite lägre (förstoras 1,2 gånger i stället för 1,5), så att filmen syns ovanför.
+STACK_SRC_W = 900
+STACK_OUT_H = 216
 FPS = "30"                  # mobilerna visar 30 bilder/s, och det går snabbt att skapa
 CLIP_SECONDS = 8.0          # en bit som användaren lägger till
 MAX_SECONDS = 60.0          # Reels, TikTok och Instagram: högst ca 1 minut
@@ -100,12 +104,24 @@ class ShortJob:
     # målgången i filmen (steg 3) och din sluttid från sträcktiderna, om de finns.
     race_end: Optional[float] = None
     finish: Optional[float] = None
-    # Det som är valt under videon (högst en), läggs ovanpå filmen nertill med genomskinlig
-    # bakgrund (#57). Samma spår som i den vanliga videon.
+    # Det som är valt i videon läggs ovanpå filmen nertill med genomskinlig bakgrund (#57),
+    # staplat i ordningen order om det är flera (#67). Samma spår som i den vanliga videon.
     pulse: Optional["PulseTrack"] = None
     placing: Optional["PlacingTrack"] = None
     terrain: Optional["TerrainTrack"] = None
     clock: Optional["ClockTrack"] = None
+    order: List[str] = field(default_factory=list)
+
+
+def band_rows(n: int) -> Tuple[int, int]:
+    """(dukens bredd, radens höjd) för n saker staplade nertill."""
+    return (BAND_SRC_W, BAND_OUT_H) if n <= 1 else (STACK_SRC_W, STACK_OUT_H)
+
+
+def band_ys(n: int) -> List[int]:
+    """Överkanten för varje rad: den första direkt ovanför källan och förloppet."""
+    _, h = band_rows(n)
+    return [BOTTOM_Y - (i + 1) * h for i in range(n)]
 
 
 def short_path(output: str) -> str:
@@ -340,9 +356,13 @@ class LayerFiles:
     shade_h: int = SHADE_H
 
 
-def write_layer_files(folder: str, ll_info: MediaInfo, band: bool = False) -> LayerFiles:
+def write_layer_files(folder: str, ll_info: MediaInfo, band: int = 0) -> LayerFiles:
+    """band: hur många saker (puls, placering …) som ligger nertill. Toningen räcker upp
+    bakom alla."""
     mw, mh = map_size(ll_info.width or 16, ll_info.height or 9)
-    sh = SHADE_BAND_H if band else SHADE_H
+    n = int(band)
+    sh = SHADE_H if n <= 0 else SHADE_BAND_H if n == 1 else \
+        min(H - MAP_TOP, BOTTOM_Y - band_ys(n)[-1] + SHADE_BAND_H - BAND_OUT_H)
     paths = []
     for name, data in (("kant.pgm", mask_image(mw, mh)), ("sloja.pam", veil_image(mw, mh)),
                        ("toning.pam", shade_image(sh))):
@@ -355,19 +375,24 @@ def write_layer_files(folder: str, ll_info: MediaInfo, band: bool = False) -> La
 
 def _band_chain(job: ShortJob, start: float, length: float,
                 fonts: Tuple[Optional[str], Optional[str]], cmd: List[str],
-                tmpdir: Optional[str]) -> Optional[List[str]]:
-    """Lägger till inputs i cmd och returnerar filterkedjorna som skapar [band] (W x BAND_OUT_H,
-    genomskinlig bakgrund), eller None om inget är valt under videon. Samma lager som när
-    fältet flyttas i den vanliga videon (layers.py, #29)."""
-    from .layers import active_kind, band_layer
-    kind = active_kind(job)
-    if kind is None:
-        return None
+                tmpdir: Optional[str]) -> List[Tuple[str, int, List[str]]]:
+    """Lägger till inputs i cmd och returnerar en rad per vald sak: (etikett, y, filterkedjor
+    som skapar [etikett], W x radhöjd med genomskinlig bakgrund). Samma lager som när fältet
+    flyttas i den vanliga videon (layers.py, #29). Flera saker staplas (#67)."""
+    from .layers import active_kinds, band_layer
+    kinds = active_kinds(job)
+    if not kinds:
+        return []
     if tmpdir is None:
         tmpdir = tempfile.mkdtemp(prefix="olvm_kort_band_")
-    chains, _ = band_layer(job, kind, 1, BAND_SRC_W, W, BAND_OUT_H, start, length, FPS, fonts,
-                           cmd, tmpdir, _escape_filter_value, label="band")
-    return chains
+    src_w, out_h = band_rows(len(kinds))
+    rows = []
+    for i, (kind, y) in enumerate(zip(kinds, band_ys(len(kinds)))):
+        lab = "band" if i == 0 else f"band{i}"
+        chains, _ = band_layer(job, kind, 1, src_w, W, out_h, start, length, FPS, fonts,
+                               cmd, os.path.join(tmpdir, kind), _escape_filter_value, label=lab)
+        rows.append((lab, y, chains))
+    return rows
 
 
 def veil_strength(luma: Optional[float]) -> float:
@@ -500,14 +525,14 @@ def build_clip_plan(job: ShortJob, index: int, infos: Sequence[MediaInfo], ll_in
                   f"*min(t/{length:.3f},1))'[bar]")
     # Puls, placering, höjd och fart eller klocka (#57): samma bilder som i den vanliga videon
     # ritas på en svart duk som är lika bred som Reels-videon, och det svarta görs genomskinligt.
-    band = _band_chain(job, clip.start, length, fonts, cmd, tmpdir)
+    rows = _band_chain(job, clip.start, length, fonts, cmd, tmpdir)
     v = (f"[base][veil]overlay=x={mx}:y={my}[m0];"
          f"[m0][ll]overlay=x={mx}:y={my}:eof_action=repeat[m1];"
          f"[m1][shade]overlay=x=0:y={H - layer.shade_h}[m2];"
          f"[m2][bar]overlay=x={BAR_X}:y={BAR_Y}:eof_action=repeat")
-    if band is not None:
-        chains += band
-        v += f"[m3];[m3][band]overlay=x=0:y={BAND_Y}"
+    for i, (lab, y, ch_) in enumerate(rows):
+        chains += ch_
+        v += f"[m{3 + i}];[m{3 + i}][{lab}]overlay=x=0:y={y}"
     if font and job.credit_text:
         f2 = _escape_filter_value(font)
         v += (f",drawtext=fontfile='{f2}':text='{_escape_filter_value(job.credit_text)}'"
@@ -547,9 +572,6 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
     """Skapa den korta videon. Returnerar sökvägen till filen."""
     if not job.clips:
         raise VideoMakerError("Välj minst en bit till den korta videon.")
-    if sum(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock)) > 1:
-        raise VideoMakerError("Fältet under videon räcker till en sak: välj puls, höjd och fart, "
-                              "placering eller klocka.")
     if total(job.clips) > MAX_SECONDS + 0.5:
         raise VideoMakerError("Den korta videon får vara högst 60 sekunder. Ta bort en bit.")
     job.output_file = ensure_mp4(job.output_file)
@@ -575,8 +597,8 @@ def render_short(job: ShortJob, progress: Optional[ProgressCallback] = None,
     whole = max(0.1, sum(lengths))
     tmp = tempfile.mkdtemp(prefix="olvm_kort_")
     try:
-        has_band = any(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock))
-        layer = write_layer_files(tmp, ll_info, band=has_band)
+        n_band = sum(x is not None for x in (job.pulse, job.placing, job.terrain, job.clock))
+        layer = write_layer_files(tmp, ll_info, band=n_band)
         # Filmens ljushet mäts en gång per bit, före försöken med olika kodare.
         lumas = [film_luma(_pieces(c, infos), job.headcam_flip) for c in job.clips]
         for n_try, (enc, accel) in enumerate(attempts):

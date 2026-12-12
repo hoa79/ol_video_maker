@@ -139,9 +139,10 @@ Du kan alltid klicka på **Tillbaka** och ändra.
    3. **Hastighet i Livelox:** Under Livelox-filmen gissar programmet vilken hastighet
       (1x, 2x, 4x, 8x eller 16x) du spelade in i, utifrån hur lång inspelningen är jämfört
       med headcam-filmen. Stämmer det inte? Klicka på rätt hastighet.
-   4. **Under videon (frivilligt):** Fältet under headcam-bilden räcker till en sak. Välj
-      **Ingenting**, **Puls**, **Höjd och fart**, **Placering** eller **Klocka**.
-      Från början är **Ingenting** valt.
+   4. **I videon (frivilligt):** Kryssa i en eller flera av **Puls**, **Höjd och fart**,
+      **Placering** och **Klocka**. Från början är inget ikryssat. Den första du kryssar i
+      hamnar i fältet under headcam-bilden, de andra uppe i hörnen ovanför filmen. Du kan
+      flytta dem i steg 4.
       - **Puls:** Klicka på **Välj fil från klockan…** och välj filen (se **Hämta
         filen från Garmin** nedan). Du kan välja zip-filen direkt.
       - **Höjd och fart:** Klicka på **Välj fil från klockan…** och välj samma sorts fil
@@ -192,16 +193,20 @@ Du kan alltid klicka på **Tillbaka** och ändra.
       tillbaka till steg 1 och klicka på den hastighet du valde i Livelox.
    5. Vill du ha större headcam-bild? Dra reglaget **Kartans bredd** åt vänster. Kartan blir
       smalare och headcam-bilden större. Kartan täcker aldrig headcam-bilden.
-   6. Har du valt puls, placering, höjd och fart eller klocka i steg 1, kan du flytta den dit
-      du vill i videon (rutan **… i videon** till höger). Bakgrunden är genomskinlig, så filmen
-      syns runt kurvor och siffror.
-      1. **Dra rutan** med den streckade kanten i bilden dit du vill ha den. Den fastnar mot
+   6. Har du kryssat i puls, placering, höjd och fart eller klocka i steg 1, kan du flytta
+      dem dit du vill i videon (rutan **I videon** till höger). Bakgrunden är genomskinlig, så
+      filmen syns runt kurvor och siffror.
+      1. Har du valt flera saker: klicka på den du vill ändra, i bilden eller på knapparna
+         i rutan **I videon**. Den valda har små fyrkanter i kanterna.
+      2. **Dra rutan** med den streckade kanten i bilden dit du vill ha den. Den fastnar mot
          filmens och kartans kanter.
-      2. Gör den större eller mindre genom att dra i ett hörn, eller med reglagen **Bredd** och
-         **Höjd**. Bredden gör kurvan längre, höjden gör allt större.
-      3. Snabbval: **Uppe vänster** och **Uppe höger** lägger rutan i ett hörn. **Nertill**
-         lägger tillbaka den under filmen, som från början.
-      4. Gör en provvideo och titta på hur det ser ut.
+      3. Ändra storleken genom att dra i en kant eller ett hörn, eller med reglagen **Bredd**
+         och **Höjd**. Bredd och höjd ändras var för sig, så du kan passa in flera saker
+         bredvid varandra. Bredden gör kurvan längre, höjden gör allt större.
+      4. Snabbval: **Uppe vänster** och **Uppe höger** lägger rutan i ett hörn. **Nertill**
+         lägger den i fältet under filmen (det som låg där flyttas upp i ett hörn).
+         **Återställ alla** lägger tillbaka allt där det låg från början.
+      5. Gör en provvideo och titta på hur det ser ut.
    7. Klicka på **Nästa**.
 7. **Steg 5, Skapa videon:**
    1. Välj **Full HD**, **4K** eller **Reels för mobilen**. På valen står ungefär hur lång tid
@@ -271,9 +276,10 @@ liggande syns mittendelen av den. Livelox-kartan ligger uppe till höger som ett
 lager: det vita i kartan tas bort, resten av kartan är lite genomskinlig och kanterna tonas
 ut, så att filmen syns igenom. Är filmen mörk, till exempel vid natt-OL, läggs en ljusare
 slöja bakom kartan, så att det vita fortfarande ser vitt ut. Hela
-Livelox-inspelningen syns, inget skärs bort. Har du valt puls, placering, höjd och fart eller
-klocka under **Under videon** i steg 1 ligger den nertill i den korta videon, direkt ovanpå
-filmen utan svart bakgrund. Vill du ha både
+Livelox-inspelningen syns, inget skärs bort. Har du kryssat i puls, placering, höjd och fart
+eller klocka under **I videon** i steg 1 ligger de nertill i den korta videon, direkt ovanpå
+filmen utan svart bakgrund. Har du valt flera staplas de ovanpå varandra, den första närmast
+nederkanten. Vill du ha både
 en YouTube-video och en kort video gör du dem efter varandra: skapa den ena, välj den andra
 och klicka på **Skapa videon** igen.
 
@@ -301,7 +307,7 @@ och klicka på **Skapa videon** igen.
 
 ### Visa placeringen under loppet
 
-1. Välj **Placering** under **Under videon** i steg 1 och klicka på **Nästa**.
+1. Kryssa i **Placering** under **I videon** i steg 1 och klicka på **Nästa**.
 2. Öppna loppet i Livelox och välj din klass. Programmet visar samma steg i högra rutan
    tills du har klistrat in.
 3. Klicka på **Table** överst till höger. Då visas sträcktiderna som en tabell.

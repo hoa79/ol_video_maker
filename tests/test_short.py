@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from ol_video_maker.core import VideoMakerError
-from ol_video_maker.short_video import (MAP_VEIL, VEIL_DARK, veil_strength, MAP_MARGIN, MAP_MAX_H, MAP_MAX_W, MAP_TOP, MAX_SECONDS,
+from ol_video_maker.short_video import (BOTTOM_Y, MAP_VEIL, VEIL_DARK, veil_strength, MAP_MARGIN, MAP_MAX_H, MAP_MAX_W, MAP_TOP, MAX_SECONDS,
                                         W, Clip, ShortJob, add_clip, label, map_size,
                                         render_short, short_path, suggest, total)
 from ol_video_maker.splits import Runner, Splits
@@ -200,17 +200,33 @@ class RenderShort(unittest.TestCase):
                      if raw[i] > 200 and raw[i + 1] > 200 and raw[i + 2] > 200)
         self.assertGreater(whites, 500)
 
-    def test_two_things_under_video(self):
+    def test_two_things_stacked(self):
+        """#67: klocka och placering staplas nertill, den första närmast förloppet."""
         from ol_video_maker.clock_video import ClockTrack
         from ol_video_maker.placing_video import PlacingTrack
+        from ol_video_maker.short_video import STACK_OUT_H, band_rows, band_ys
         from ol_video_maker.splits import Splits
+        self.assertEqual(band_ys(2), [BOTTOM_Y - STACK_OUT_H, BOTTOM_Y - 2 * STACK_OUT_H])
+        self.assertEqual(band_rows(1)[1], 270)
         sp = Splits(controls=["31", "Mål"], lengths=[1, 1], runners=[runner("A", [10, 20])])
-        job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll,
-                       output_file=os.path.join(self.tmp, "x.mp4"), clips=[Clip(0, 2)],
+        out = os.path.join(self.tmp, "kort_tva.mp4")
+        job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll, output_file=out,
+                       clips=[Clip(0.5, 3, "Start")], headcam_sync=1, livelox_sync=0,
                        clock=ClockTrack(race_start=1.0, finish=None),
-                       placing=PlacingTrack(sp, [], 0, True, race_start=0.0))
-        with self.assertRaises(VideoMakerError):
-            render_short(job)
+                       placing=PlacingTrack(sp, [], 0, True, race_start=0.0),
+                       order=["clock", "placing"])
+        render_short(job)
+
+        def whites(y, h):
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "2.0", "-i", out, "-frames:v",
+                                  "1", "-vf", f"format=rgb24,crop={W}:{h}:0:{y}",
+                                  "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                                 capture_output=True, check=True).stdout
+            return sum(1 for i in range(0, len(raw) - 2, 3)
+                       if raw[i] > 200 and raw[i + 1] > 200 and raw[i + 2] > 200)
+        y0, y1 = band_ys(2)
+        self.assertGreater(whites(y0, STACK_OUT_H), 300)   # klockans siffror
+        self.assertGreater(whites(y1, STACK_OUT_H), 50)    # placeringen ovanför
 
     def test_too_long(self):
         job = ShortJob(headcam_files=[self.hc1], livelox_file=self.ll,

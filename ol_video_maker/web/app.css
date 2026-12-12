@@ -319,13 +319,17 @@ kbd{display:inline-block;min-width:30px;padding:3px 9px;border:1px solid var(--g
 .undercard{margin-top:18px;flex:none;padding:16px 20px;gap:8px}
 .undercard h2{font-size:17px;margin:0}
 .usub{font-size:13px;color:var(--muted);margin:-4px 0 2px 32px}
-.uopts{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-left:32px}
+.usub b{color:var(--text)}
+.uopts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-left:32px}
 .uopt{display:flex;align-items:flex-start;gap:10px;text-align:left;padding:10px 12px;border-radius:8px;border:2px solid var(--ghostBorder);background:var(--ghost)}
 .uopt:hover:not(:disabled){background:var(--ghostHover)}
 .uopt .radio{width:18px;height:18px;border-radius:50%;border:2px solid #b9ad8f;flex:none;margin-top:1px;position:relative;background:#fff}
 .uopt.on,.uopt.on:hover:not(:disabled){border-color:var(--primary);background:var(--tint)}
 .uopt.on .radio{border-color:var(--primary)}
 .uopt.on .radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--primary)}
+.uopt .radio.chk{border-radius:4px}
+.uopt.on .radio.chk{background:var(--primary)}
+.uopt.on .radio.chk::after{content:"✓";inset:0;border-radius:0;background:none;color:#fff;font:700 12px/14px system-ui;text-align:center}
 .uopt .ut{display:flex;flex-direction:column;gap:2px;min-width:0}
 .uopt .ut b{font-size:14.5px;display:flex;align-items:center;gap:5px}
 .uopt small{font-size:12px;color:var(--muted)}
@@ -499,6 +503,8 @@ textarea.paste::placeholder{color:#a49a80}
 .fart p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
 
 /* ---------- steg 4: flyttbart fält (#29) ---------- */
+.frame .vislayer{position:absolute;inset:0;pointer-events:none}
+.frame .vislayer .visbox{pointer-events:auto}
 .frame .visbox{position:absolute;border:2px dashed rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.5);border-radius:3px;cursor:move;touch-action:none}
 .frame .visbox:hover,.frame .visbox.dragging{border-color:#fff;border-style:solid}
 .frame .visbox i{position:absolute;width:12px;height:12px;background:#fff;border:2px solid var(--primary);border-radius:3px}
@@ -508,6 +514,18 @@ textarea.paste::placeholder{color:#a49a80}
 .frame .visbox i[data-d=se]{right:-7px;bottom:-7px;cursor:nwse-resize}
 .frame .visbox i[data-d=e]{right:-7px;top:calc(50% - 6px);cursor:ew-resize}
 .frame .visbox i[data-d=s]{bottom:-7px;left:calc(50% - 6px);cursor:ns-resize}
+.frame .visbox i[data-d=n]{top:-7px;left:calc(50% - 6px);cursor:ns-resize}
+.frame .visbox i[data-d=w]{left:-7px;top:calc(50% - 6px);cursor:ew-resize}
+/* Flera saker (#67): den valda har handtag, de andra en tunn streckad ram med namn. */
+.frame .visbox:not(.sel){border-width:1.5px;border-color:rgba(255,255,255,.55);cursor:pointer}
+.frame .visbox:not(.sel) i{display:none}
+.frame .visbox .vistag{position:absolute;left:4px;top:-20px;background:rgba(20,20,20,.8);color:#fff;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:5px;white-space:nowrap;pointer-events:none;display:none}
+.frame.many .visbox .vistag{display:block}
+.frame.many .visbox.tagbelow .vistag{top:auto;bottom:-20px}
+.visthings{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 6px}
+.visthings button{font-size:12.5px;padding:4px 9px;border-radius:8px;border:2px solid var(--ghostBorder);background:var(--ghost);color:var(--ghostText)}
+.visthings button.on{border-color:var(--primary);background:var(--tint);color:var(--text);font-weight:700}
+.visbox-panel .vishint b{color:var(--text)}
 .frame .vguide{position:absolute;background:#ff3fb4;pointer-events:none}
 .frame .vguide.x{top:0;bottom:0;width:2px}
 .frame .vguide.y{left:0;right:0;height:2px}
