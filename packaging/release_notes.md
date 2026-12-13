@@ -1,4 +1,15 @@
-## Nyheter i version 1.2
+## Nyheter i version 1.3
+
+1. **Nytt pulsband:** pulsen ser ut som Höjd och fart. Ytan under kurvan har färgen för
+   pulszonen du är i, och resten är grått. Zonen (till exempel "ZON 4 Tröskel") står under
+   "slag/min". Maxpulsen visas inte längre.
+2. **Puls och höjd i linje:** väljer du både puls och höjd och fart med samma bredd hamnar
+   kurvorna rakt under varandra. Då ser du hur pulsen stiger i backarna.
+3. **Mindre löpare** i Höjd och fart, så att den skymmer mindre av kurvan.
+4. **Tydligare karta i Reels:** Livelox-kartan i den korta videon är mindre genomskinlig
+   och har en ljusare bakgrund, så den syns bättre mot filmen.
+
+## Från version 1.2
 
 1. **Flera saker samtidigt i videon:** i steg 1 heter valet nu **I videon**, och du kan
    kryssa i flera saker samtidigt, till exempel puls, placering och klocka. Det du kryssar i
