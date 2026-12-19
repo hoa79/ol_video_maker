@@ -107,6 +107,19 @@ class WebAppTest(unittest.TestCase):
         status, ctype, data = self.get("/frame?src=hc&t=1.5&w=320&h=180")
         self.assertEqual(ctype, "image/jpeg")
         self.assertTrue(data.startswith(b"\xff\xd8"))
+        self.assertEqual(s["hc"]["clips"], [0.0])
+        # Uppspelning (#82): bilder i dubbel fart och ljudet som WAV, bara för headcam.
+        status, ctype, data = self.get("/play?src=hc&t=1&s=1&w=160&h=90&r=2")
+        self.assertTrue(ctype.startswith("multipart/x-mixed-replace"))
+        self.assertGreaterEqual(data.count(b"\xff\xd8"), 5)
+        status, ctype, data = self.get("/audio?src=hc&t=1&s=1")
+        self.assertEqual(ctype, "audio/wav")
+        self.assertTrue(data.startswith(b"RIFF") and b"WAVE" in data[:16])
+        self.assertGreater(len(data), 30000)  # 1 s mono 22050 Hz 16 bitar = 44 kB
+        for bad in ("/audio?src=ll&t=1&s=1", "/play?src=hc&t=x", "/audio?src=hc&t=nan"):
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                self.get(bad)
+            self.assertEqual(cm.exception.code, 404)
         s = self.post("mark", {"what": "hc", "t": 2.0})["state"]
         self.assertEqual(s["hcSync"], 2.0)
         # Slutet får inte ligga före starten.

@@ -47,7 +47,7 @@ from .core import (DEFAULT_CREDIT, DEFAULT_LIVELOX_WIDTH, LIVELOX_SPEEDS, OUT_W,
                    sort_headcam_files)
 from .filedialogs import ask_open, ask_save
 from .fitfile import HeartRate, Terrain, load_fit, pace_text
-from .frames import Timeline, grab_frame, mjpeg_command
+from .frames import PLAY_MAX_SECONDS, Timeline, clamp_rate, grab_frame, mjpeg_command, wav_command
 from .clock_video import ClockTrack
 from . import layers
 from .placing_video import PlacingTrack, svg_at
@@ -317,6 +317,8 @@ class State:
                     return None
                 return {"names": clip_names(tl), "duration": tl.duration, "fps": tl.fps,
                         "files": [os.path.basename(c.path) for c in tl.clips],
+                        # Var varje fil börjar: uppspelningen går en fil i taget.
+                        "clips": [c.start for c in tl.clips],
                         "length": fmt_long(tl.duration)}
             hr = self.hr
             hr_info = None
@@ -1441,6 +1443,15 @@ class Server(ThreadingHTTPServer):
         self.play_lock = threading.Lock()
         self.players: Dict[str, subprocess.Popen] = {}
 
+    def stop_players(self) -> None:
+        """Stoppa uppspelningar som fortfarande går (programmet avslutas)."""
+        with self.play_lock:
+            procs = list(self.players.values())
+            self.players.clear()
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+
     @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self.server_address[1]}/?k={self.token}"
@@ -1510,6 +1521,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._frame(q)
         if u.path == "/play":
             return self._play(q)
+        if u.path == "/audio":
+            return self._audio(q)
         return self._send(404, b"", "text/plain")
 
     def do_POST(self) -> None:
@@ -1557,13 +1570,30 @@ class Handler(BaseHTTPRequestHandler):
         tl = st.hc_tl if src == "hc" else st.ll_tl
         if tl is None:
             return None
-        t = float((q.get("t") or ["0"])[0])
-        w = int(float((q.get("w") or ["640"])[0]))
-        h = int(float((q.get("h") or ["360"])[0]))
+        try:
+            t = float((q.get("t") or ["0"])[0])
+            w = int(float((q.get("w") or ["640"])[0]))
+            h = int(float((q.get("h") or ["360"])[0]))
+        except ValueError:
+            return None
+        if t != t:  # NaN
+            return None
         w = max(32, min(MAX_FRAME[0], w))
         h = max(18, min(MAX_FRAME[1], h))
         clip, off = tl.locate(t)
         return src, clip, off, w, h, src == "hc" and st.hc_flip
+
+    @staticmethod
+    def _seconds(q, clip, off) -> float:
+        """Hur många sekunder av filmen som ska spelas: högst till slutet av filen."""
+        try:
+            seconds = float((q.get("s") or ["3"])[0])
+        except ValueError:
+            seconds = 3.0
+        if seconds != seconds:
+            seconds = 3.0
+        seconds = min(PLAY_MAX_SECONDS, max(0.1, seconds))
+        return min(seconds, max(0.1, clip.duration - off))
 
     def _frame(self, q) -> None:
         s = self._source(q)
@@ -1579,14 +1609,28 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, data, "image/jpeg")
 
     def _play(self, q) -> None:
-        """Spela upp några sekunder som MJPEG-ström (visas direkt i en <img>)."""
+        """Spela upp en bit som MJPEG-ström (visas direkt i en <img>), i vald fart."""
         s = self._source(q)
         if s is None:
             return self._send(404, b"", "text/plain")
         src, clip, off, w, h, flip = s
-        seconds = min(10.0, max(0.1, float((q.get("s") or ["3"])[0])))
-        seconds = min(seconds, max(0.1, clip.duration - off))
-        cmd = mjpeg_command(clip.path, off, seconds, 15, w, h, flip=flip)
+        try:
+            rate = clamp_rate(float((q.get("r") or ["1"])[0]))
+        except ValueError:
+            rate = 1.0
+        cmd = mjpeg_command(clip.path, off, self._seconds(q, clip, off), 15, w, h, flip=flip, rate=rate)
+        self._stream(src, cmd, "multipart/x-mixed-replace;boundary=ffmpeg")
+
+    def _audio(self, q) -> None:
+        """Ljudet från headcam-filmen (WAV) för samma bit som /play."""
+        s = self._source(q)
+        if s is None or s[0] != "hc":
+            return self._send(404, b"", "text/plain")
+        _src, clip, off = s[:3]
+        self._stream("hc-ljud", wav_command(clip.path, off, self._seconds(q, clip, off)), "audio/wav")
+
+    def _stream(self, key: str, cmd: List[str], ctype: str) -> None:
+        """Skicka det ffmpeg skriver till sidan. En ny ström av samma sort stoppar den gamla."""
         kw = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -1594,12 +1638,12 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self._send(500, b"", "text/plain")
         with self.server.play_lock:
-            old = self.server.players.get(src)
-            self.server.players[src] = proc
+            old = self.server.players.get(key)
+            self.server.players[key] = proc
         if old is not None and old.poll() is None:
             old.kill()
         self.send_response(200)
-        self.send_header("Content-Type", "multipart/x-mixed-replace;boundary=ffmpeg")
+        self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "close")
         self.end_headers()
@@ -1761,6 +1805,7 @@ def main() -> None:
         state.shutdown()
         dialogs.close()
         server.shutdown()
+        server.stop_players()
         if state.quit_requested and proc is not None and proc.poll() is None:
             proc.terminate()  # fönstret gick inte att stänga från sidan
 
