@@ -487,7 +487,9 @@ class Viewer {
   // Spela från start (sekunder i filmen) i farten rate. Utan värden: härifrån i vald fart.
   play(start, rate) {
     if (!this.info) return;
+    this._restart = true;  // ett byte av fart eller ljud är ingen paus: sidan ska inte tro att filmen stannat
     this._stopPlay();
+    this._restart = false;
     if (start === undefined) start = this.t;
     if (start >= this.info.duration - this._lastFrame() - 0.05) start = 0;  // i slutet: börja om
     this.playing = {rate: rate || this.rate};
@@ -544,7 +546,7 @@ class Viewer {
     this._stopAudio();
     this.loader.showLast();  // byter bild, så strömmen stängs
     this._showPlay();
-    if (this.o.onPlay) this.o.onPlay(false);
+    if (this.o.onPlay && !this._restart) this.o.onPlay(false);
   }
   _stopAudio() {
     if (!this.audio || !this.audio.getAttribute("src")) return;
@@ -568,8 +570,14 @@ class Viewer {
     this.playBtn.textContent = on ? "❚❚" : "▶";
     this.playBtn.title = (on ? "Pausa" : "Spela") + " (mellanslag)";
     this.playBtn.setAttribute("aria-label", on ? "Pausa" : "Spela");
+    this._showRate();
   }
-  _showRate() { for (const [r] of PLAY_RATES) this.rateBtns[r].className = r === this.rate ? "on" : ""; }
+  // Visa farten filmen spelas i just nu. Spelas Livelox långsammare i ruta 3 (t.ex. ¼x för en
+  // 4x-inspelning) och farten saknas bland knapparna är ingen av dem vald.
+  _showRate() {
+    const now = this.playing ? this.playing.rate : this.rate;
+    for (const [r] of PLAY_RATES) this.rateBtns[r].className = r === now ? "on" : "";
+  }
   _showSound() {
     if (!this.soundBtn) return;
     this.soundBtn.textContent = sound.on ? "🔊 Ljud på" : "🔇 Ljud av";
