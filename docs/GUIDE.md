@@ -158,16 +158,22 @@ Du kan alltid klicka på **Tillbaka** och ändra.
 4. **Steg 2, Synka starten:** Nu ser du båda filmerna bredvid varandra.
    1. Är headcam-bilden upp och ner? Kryssa i **Vänd bilden**. Bilden vänds
       då också i den färdiga videon.
-   2. Dra reglaget under headcam-bilden tills du ser **starten**, när du springer iväg.
-   3. Finjustera med knapparna **10 s**, **1 s** och **bild** (en bildruta i taget).
+   2. Dra reglaget under headcam-bilden till strax före **starten**, när du springer iväg.
+   3. Klicka på den runda knappen **▶** för att spela filmen. Med **🔊 Ljud på** hör du
+      startsignalen. Välj **½x** eller **¼x** om du vill spela långsammare. Klicka på **❚❚**
+      (eller tryck på mellanslag) för att pausa.
+   4. Finjustera med knapparna **10 s**, **1 s** och **bild** (en bildruta i taget).
       Du kan också klicka på bilden och använda piltangenterna. Maximera fönstret om du vill
       ha större bilder.
-   4. Klicka på den stora lila knappen **Starten är här** under headcam-bilden. Knappen blir
+   5. Klicka på den stora lila knappen **Starten är här** under headcam-bilden. Knappen blir
       grön med en bock när starten är markerad.
-   5. Gör samma sak i Livelox-bilden: leta upp ögonblicket när din prick börjar röra sig och
-      klicka på **Starten är här**.
-   6. Klicka på **Nästa**.
-   7. **Synka pulsen** eller **Synka farten** (bara om du valde **Puls** eller **Höjd och
+   6. Gör samma sak i Livelox-bilden: spela eller dra reglaget till ögonblicket när din prick
+      börjar röra sig och klicka på **Starten är här**.
+   7. Kontrollera (frivilligt) i ruta 3: klicka på **▶ Spela båda från starten**. Båda filmerna
+      spelas samtidigt från strax före starten, Livelox i rätt fart. Ser det fel ut? Pausa och
+      klicka på **Starten är här** igen där det är fel.
+   8. Klicka på **Nästa**.
+   9. **Synka pulsen** eller **Synka farten** (bara om du valde **Puls** eller **Höjd och
       fart**): Klockan vet inte var filmen börjar, så du visar programmet var loppet startar.
       Valde du **Puls** ser du pulsen. Valde du **Höjd och fart** ser du farten, färgad som i
       videon.

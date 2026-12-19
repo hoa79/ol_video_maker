@@ -172,11 +172,36 @@ def play_frames(path: str, t: float, seconds: float, fps: float, max_w: int, max
         proc.stdout.close()  # type: ignore[union-attr]
 
 
+# Uppspelning i fönstret: hur fort (1 = vanlig fart) och hur lång bit varje ström får vara.
+PLAY_RATES = (0.05, 4.0)
+PLAY_MAX_SECONDS = 120.0
+
+
+def clamp_rate(rate: float) -> float:
+    if rate != rate:  # NaN
+        return 1.0
+    return max(PLAY_RATES[0], min(PLAY_RATES[1], rate))
+
+
 def mjpeg_command(path: str, t: float, seconds: float, fps: float, max_w: int, max_h: int,
-                  flip: bool = False) -> List[str]:
-    """ffmpeg-kommando som spelar upp en bit av filmen i realtid som MJPEG-ström (för fönstret).
+                  flip: bool = False, rate: float = 1.0) -> List[str]:
+    """ffmpeg-kommando som spelar upp en bit av filmen som MJPEG-ström (för fönstret).
+
+    seconds är hur mycket av filmen som spelas. rate är farten: 0,5 spelar i halv fart och 2 i
+    dubbel fart. Filtret realtime släpper ut varje bild när det är dags, räknat från den första,
+    så bilden visar samma tid som räknaren i fönstret.
     Strömmen har gränsen "ffmpeg" (multipart/x-mixed-replace;boundary=ffmpeg)."""
-    return [find_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-re",
-            "-ss", f"{max(0.0, t):.3f}", "-i", path, "-t", f"{seconds:.3f}", "-an",
-            "-vf", f"fps={fps:g}," + _scale_filter(max_w, max_h, flip),
-            "-c:v", "mjpeg", "-q:v", "4", "-f", "mpjpeg", "-"]
+    rate = clamp_rate(rate)
+    vf = ((f"setpts=PTS/{rate:g}," if rate != 1 else "") + f"fps={fps:g},"
+          + _scale_filter(max_w, max_h, flip) + ",realtime")
+    return [find_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin",
+            "-ss", f"{max(0.0, t):.3f}", "-t", f"{seconds:.3f}", "-i", path, "-an",
+            "-vf", vf, "-c:v", "mjpeg", "-q:v", "4", "-f", "mpjpeg", "-"]
+
+
+def wav_command(path: str, t: float, seconds: float) -> List[str]:
+    """ffmpeg-kommando som ger ljudet från en bit av filmen som WAV (okomprimerat, mono).
+    Farten ändras i fönstret (playbackRate), så ljudet skickas alltid i vanlig fart."""
+    return [find_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin",
+            "-ss", f"{max(0.0, t):.3f}", "-t", f"{seconds:.3f}", "-i", path,
+            "-vn", "-sn", "-dn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le", "-f", "wav", "-"]

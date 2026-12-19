@@ -1,11 +1,14 @@
 """Tester för bildhämtningen som används när man bläddrar i filmerna i fönstret."""
 import io
 import os
+import subprocess
 import tempfile
+import time
 import unittest
 
 from ol_video_maker.core import probe
-from ol_video_maker.frames import Clip, Timeline, _read_ppm, grab_frame, play_frames
+from ol_video_maker.frames import (Clip, Timeline, _read_ppm, clamp_rate, grab_frame, mjpeg_command,
+                                  play_frames)
 
 from test_render import HAVE_FFMPEG, make_clip
 
@@ -50,6 +53,19 @@ class GrabTest(unittest.TestCase):
         self.assertTrue(data.startswith(b"P6"))
         w, h = map(int, data.split(b"\n")[1].split())
         self.assertEqual((w, h), (160, 120))
+
+    def test_mjpeg_rate(self):
+        # Halv fart: 1 s av filmen tar 2 s och ger 2 * 15 bilder.
+        cmd = mjpeg_command(self.a, 0.5, 1.0, 15, 160, 120, rate=0.5)
+        vf = cmd[cmd.index("-vf") + 1]
+        self.assertTrue(vf.startswith("setpts=PTS/0.5,") and vf.endswith(",realtime"))
+        t0 = time.monotonic()
+        out = subprocess.run(cmd, capture_output=True, check=True).stdout
+        self.assertGreater(time.monotonic() - t0, 1.8)
+        self.assertGreaterEqual(out.count(b"\xff\xd8"), 28)
+        self.assertEqual(clamp_rate(100), 4.0)
+        self.assertEqual(clamp_rate(float("nan")), 1.0)
+        self.assertNotIn("setpts", " ".join(mjpeg_command(self.a, 0, 1, 15, 160, 120)))
 
     def test_play_frames(self):
         frames = list(play_frames(self.a, 0.5, 2.0, 10, 160, 120))

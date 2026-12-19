@@ -391,12 +391,20 @@ function px(el) {
 }
 
 // ---------------------------------------------------------------------------
-// Film med reglage, stegknappar och stor huvudknapp ("Starten är här")
+// Film med reglage, spela/pausa, fart, stegknappar och stor huvudknapp ("Starten är här")
+// Uppspelningen är en MJPEG-ström från programmets ffmpeg (/play) i bitar om högst
+// PLAY_CHUNK sekunder och en fil i taget. Headcam-ljudet kommer som WAV (/audio).
+// Edge behöver alltså ingen egen codec, inte heller för GoPro-filmer i HEVC.
 // ---------------------------------------------------------------------------
+
+const PLAY_CHUNK = 60;
+const PLAY_RATES = [[0.25, "¼x"], [0.5, "½x"], [1, "1x"], [2, "2x"]];
+const sound = {on: true};  // ljud på/av gäller alla headcam-spelare
+const VIEWERS = new Set();  // alla spelare, så att de kan pausas när man byter sida
 
 class Viewer {
   constructor(o) {
-    this.o = o; this.t = 0; this.info = null; this.playTimer = null;
+    this.o = o; this.t = 0; this.info = null; this.playing = null; this.rate = 1;
     const flip = o.flip ? h("label", {class: "flipbox", title: "Kameran satt upp och ner? Bilden vänds även i videon."},
       this.flipInput = h("input", {type: "checkbox", onchange: (e) => this._flip(e.target.checked)}), "Vänd bilden") : null;
     this.name = h("small");
@@ -404,27 +412,38 @@ class Viewer {
     this.msg = h("div", {class: "msg"}, "Ingen film vald");
     this.vid = h("div", {class: "vid", tabindex: 0, onkeydown: (e) => this._key(e),
                          onclick: () => this.vid.focus()}, this.img, this.msg);
-    this.range = h("input", {type: "range", min: 0, max: 1, step: "any", value: 0,
+    this.range = h("input", {type: "range", min: 0, max: 1, step: "any", value: 0, "aria-label": "Tid i filmen",
                              oninput: () => { paintRange(this.range); this.seek(+this.range.value, true); }});
     this.time = h("span", {class: "time"}, "00:00,0");
-    this.markBtn = h("button", {class: "big", onclick: () => this.info && o.onMark(this.t)});
+    this.total = h("span", {class: "tot"});
+    this.playBtn = h("button", {class: "pbtn", onclick: () => { this.toggle(); this.vid.focus(); }});
+    this.audio = o.src === "hc" ? h("audio", {preload: "none"}) : null;
+    this.soundBtn = this.audio ? h("button", {class: "snd", title: "Hör startsignalen. Ljudet följer med i farten du valt.",
+                                              onclick: () => this._toggleSound()}) : null;
+    this.rateBtns = {};
+    const rates = h("div", {class: "rates", role: "group", "aria-label": "Fart"},
+      PLAY_RATES.map(([r, t]) => this.rateBtns[r] = h("button", {onclick: () => this.setRate(r)}, t)));
+    this.markBtn = h("button", {class: "big", onclick: () => { if (!this.info) return; this.pause(); o.onMark(this.t); }});
     this.status = h("div", {class: "status"});
     const nudges = [["« 10 s", -10], ["‹ 1 s", -1], ["‹ bild", "-f"], ["bild ›", "+f"], ["1 s ›", 1], ["10 s »", 10]];
     this.el = h("div", {class: "card"},
       h("h2", {}, this.num = o.step ? num(o.step) : null, o.title, this.name, flip),
       this.vid, this.range,
-      h("div", {class: "timerow"}, this.time,
-        h("button", {class: "ghost", onclick: () => this.play()}, "▶ Spela 3 s")),
+      h("div", {class: "pl"}, this.playBtn, this.time, this.total, this.soundBtn, rates),
       h("div", {class: "nudge"}, nudges.map(([t, d]) => h("button", {class: "ghost", onclick: () => this.step(d)}, t))),
       this.markBtn, this.status);
     this.loader = new FrameLoader(this.img, o.src, (m) => this._error(m));
     new ResizeObserver(() => this._resized()).observe(this.vid);
+    this._showPlay(); this._showRate(); this._showSound();
+    VIEWERS.add(this);
   }
   setInfo(info, t) {
+    this.pause();
     this.info = info;
     const n = info?.files?.length || 0;
     this.name.textContent = !info ? "" : (n > 1 ? `${n} filer` : info.names);
     this.name.title = n > 1 ? info.files.join("\n") : "";
+    this.total.textContent = info ? "/ " + fmtClock(info.duration) : "";
     if (!info) { this.msg.textContent = "Ingen film vald"; this.img.hidden = true; return; }
     this.range.max = Math.max(0.1, info.duration);
     this.seek(t || 0);
@@ -442,11 +461,11 @@ class Viewer {
     }
     setDone(this.num, t !== null && t !== undefined);
   }
+  _lastFrame() { return 1 / (this.info.fps || 30); }
   seek(t, fromRange) {
     if (!this.info) return;
     this._stopPlay();
-    const frame = 1 / (this.info.fps || 30);
-    this.t = Math.max(0, Math.min(t, this.info.duration - frame));
+    this.t = Math.max(0, Math.min(t, this.info.duration - this._lastFrame()));
     if (!fromRange) setRange(this.range, this.t);
     this.time.textContent = fmt(this.t);
     this.msg.textContent = "";
@@ -456,7 +475,7 @@ class Viewer {
   _fetch() { const [w, hh] = px(this.vid); this.loader.request(this.t, w, hh); }
   _resized() {
     clearTimeout(this._rz);
-    this._rz = setTimeout(() => { if (this.info && !this.playTimer) this._fetch(); }, 200);
+    this._rz = setTimeout(() => { if (this.info && !this.playing) this._fetch(); }, 200);
   }
   step(d) {
     if (!this.info) return;
@@ -464,32 +483,116 @@ class Viewer {
     this.seek(this.t + d);
     this.vid.focus();
   }
-  play() {
+  toggle() { if (this.playing) this.pause(); else this.play(); }
+  // Spela från start (sekunder i filmen) i farten rate. Utan värden: härifrån i vald fart.
+  play(start, rate) {
     if (!this.info) return;
     this._stopPlay();
-    const [w, hh] = px(this.vid), start = this.t;
-    const secs = Math.min(3, Math.max(0.1, this.info.duration - start));
+    if (start === undefined) start = this.t;
+    if (start >= this.info.duration - this._lastFrame() - 0.05) start = 0;  // i slutet: börja om
+    this.playing = {rate: rate || this.rate};
+    this._showPlay();
+    this._chunk(Math.max(0, start));
+    this.tick = setInterval(() => this._tick(), 100);
+    if (this.o.onPlay) this.o.onPlay(true);
+  }
+  pause() {
+    if (!this.playing) return;
+    const t = this.t;
+    this._stopPlay();
+    this.seek(t);
+  }
+  _chunk(start) {
+    const p = this.playing;
+    let end = this.info.duration;
+    for (const c of this.info.clips || []) if (c > start + 0.05) { end = c; break; }  // en fil i taget
+    p.start = start; p.secs = Math.max(0.1, Math.min(PLAY_CHUNK, end - start));
+    p.t0 = performance.now(); p.loaded = false;
+    const [w, hh] = px(this.vid);
+    const q = {src: this.o.src, t: start.toFixed(3), s: p.secs.toFixed(3), w: Math.round(w), h: Math.round(hh)};
+    this.img.onload = () => {  // första bilden har kommit: räkna tiden därifrån
+      if (this.playing === p && !p.loaded) { p.loaded = true; p.t0 = performance.now(); }
+    };
     this.img.hidden = false;
-    this.img.src = url("/play", {src: this.o.src, t: start.toFixed(3), s: secs, w: Math.round(w), h: Math.round(hh)});
-    this.playTimer = setTimeout(() => {
-      this.playTimer = null;
-      this.seek(start + secs);
-    }, secs * 1000 + 400);
-    this.vid.focus();
+    this.msg.textContent = "";
+    this.img.src = url("/play", {...q, r: p.rate});
+    if (this.audio && sound.on) {
+      this.audio.src = url("/audio", q);
+      this.audio.playbackRate = p.rate;
+      this.audio.play().catch(() => {});  // filmen saknar ljud: spela ändå utan
+    }
+  }
+  _tick() {
+    const p = this.playing;
+    if (!p) return;
+    const now = performance.now();
+    if (!p.loaded && now - p.t0 > 2000) { p.loaded = true; p.t0 = now; }  // om bilden inte säger till
+    const run = p.loaded ? (now - p.t0) / 1000 * p.rate : 0;
+    this.t = p.start + Math.min(run, p.secs);
+    setRange(this.range, this.t);
+    this.time.textContent = fmt(this.t);
+    if (run < p.secs) return;
+    const next = p.start + p.secs;
+    if (next >= this.info.duration - this._lastFrame() - 0.05) this.pause();
+    else this._chunk(next);
   }
   _stopPlay() {
-    if (this.playTimer) { clearTimeout(this.playTimer); this.playTimer = null; this.loader.showLast(); }
+    if (!this.playing) return;
+    clearInterval(this.tick);
+    this.playing = null;
+    this.img.onload = null;
+    this._stopAudio();
+    this.loader.showLast();  // byter bild, så strömmen stängs
+    this._showPlay();
+    if (this.o.onPlay) this.o.onPlay(false);
+  }
+  _stopAudio() {
+    if (!this.audio || !this.audio.getAttribute("src")) return;
+    this.audio.pause();
+    this.audio.removeAttribute("src");
+    this.audio.load();
+  }
+  setRate(r) {
+    this.rate = r;
+    this._showRate();
+    if (this.playing) this.play(this.t);
+  }
+  _toggleSound() {
+    sound.on = !sound.on;
+    this._showSound();
+    if (!sound.on) this._stopAudio();
+    else if (this.playing) this.play(this.t, this.playing.rate);
+  }
+  _showPlay() {
+    const on = !!this.playing;
+    this.playBtn.textContent = on ? "❚❚" : "▶";
+    this.playBtn.title = (on ? "Pausa" : "Spela") + " (mellanslag)";
+    this.playBtn.setAttribute("aria-label", on ? "Pausa" : "Spela");
+  }
+  _showRate() { for (const [r] of PLAY_RATES) this.rateBtns[r].className = r === this.rate ? "on" : ""; }
+  _showSound() {
+    if (!this.soundBtn) return;
+    this.soundBtn.textContent = sound.on ? "🔊 Ljud på" : "🔇 Ljud av";
+    this.soundBtn.className = "snd" + (sound.on ? " on" : "");
+    this.soundBtn.setAttribute("aria-pressed", sound.on);
   }
   _key(e) {
     const map = {ArrowLeft: e.shiftKey ? -1 : "-f", ArrowRight: e.shiftKey ? 1 : "+f"};
     if (e.key in map) { this.step(map[e.key]); e.preventDefault(); }
-    else if (e.key === " ") { this.play(); e.preventDefault(); }
+    else if (e.key === " ") { this.toggle(); e.preventDefault(); }
   }
   _error(m) { this.img.hidden = true; this.msg.textContent = m; this.msg.className = "msg err"; }
   async _flip(on) {
     await api("set_flip", {on});
-    this.seek(this.t);
+    if (this.playing) this.play(this.t, this.playing.rate); else this.seek(this.t);
   }
+}
+
+// Längd som 15:21 eller 1:00:00 (utan tiondelar).
+function fmtClock(sec) {
+  const s = Math.floor(sec), hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60;
+  const p2 = (x) => String(x).padStart(2, "0");
+  return hh ? `${hh}:${p2(mm)}:${p2(ss)}` : `${mm}:${p2(ss)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -891,10 +994,12 @@ const PlacingPage = {
 };
 
 // --- 2. Synka starten ---
+// Skiss B (#82): spela och pausa i båda filmerna, och ruta 3 spelar båda i takt från starten.
+const SYNC_LEAD = 5;  // "Spela båda" börjar så här många sekunder före starten
 const SyncPage = {
-  number: 2, title: "Hitta starten i båda filmerna", nextStep: 3,
-  lead: "Dra reglaget tills du ser starten. Tryck sedan på <b>Starten är här</b> under båda bilderna.",
-  tip: "Klart! Tips: Klicka på bilden och använd piltangenterna: ← → en bildruta, Shift + pil en sekund, mellanslag spelar 3 s.",
+  number: 2, title: "Hitta starten i båda filmerna", nextStep: 4,
+  lead: "Spela filmerna med <b>▶</b>. Pausa vid starten och tryck på <b>Starten är här</b> under båda bilderna.",
+  tip: "Klart! Tips: Klicka på bilden. Mellanslag spelar och pausar, ← → en bildruta, Shift + pil en sekund.",
   ready() {
     if (S.hcSync === null && S.llSync === null) return "Tryck på <b>Starten är här</b> under båda bilderna.";
     if (S.hcSync === null) return "Nästan klart! Tryck på <b>Starten är här</b> under headcam-bilden.";
@@ -902,12 +1007,26 @@ const SyncPage = {
     return null;
   },
   build(root) {
+    const onPlay = () => this._showBoth();
     this.hc = new Viewer({src: "hc", step: 1, title: "🎥 Headcam", flip: true, icon: TRI, markText: "Starten är här",
-      markedText: "Starten markerad vid {}", onMark: (t) => api("mark", {what: "hc", t})});
+      markedText: "Starten markerad vid {}", onMark: (t) => api("mark", {what: "hc", t}), onPlay});
     this.ll = new Viewer({src: "ll", step: 2, title: "🗺 Livelox", icon: TRI, markText: "Starten är här",
-      markedText: "Starten markerad vid {}", onMark: (t) => api("mark", {what: "ll", t})});
+      markedText: "Starten markerad vid {}", onMark: (t) => api("mark", {what: "ll", t}), onPlay});
     root.append(h("div", {class: "row grow fit"}, this.hc.el, this.ll.el));
+    // 3. Kontrollera att filmerna går i takt
+    this.bothRate = 1; this.both = false; this.checked = false;
+    this.rateBtns = {};
+    this.checkTxt = h("span");
+    this.bothBtn = h("button", {class: "big", onclick: () => this.playBoth()});
+    this.check = h("div", {class: "check"},
+      this.checkNum = num(3),
+      h("div", {class: "txt"}, h("b", {}, "Kontrollera att filmerna går i takt"), this.checkTxt),
+      h("div", {class: "rates", role: "group", "aria-label": "Fart"},
+        PLAY_RATES.slice(1).map(([r, t]) => this.rateBtns[r] = h("button", {onclick: () => this.setBothRate(r)}, t))),
+      this.bothBtn);
+    root.append(this.check);
     this.shown = [null, null];
+    this._showBoth();
   },
   update() {
     if (this.shown[0] !== S.hc?.names) { this.shown[0] = S.hc?.names; this.hc.setInfo(S.hc, S.hcSync || 0); }
@@ -915,6 +1034,45 @@ const SyncPage = {
     this.hc.flipInput.checked = S.flip;
     this.hc.setMarked(S.hcSync);
     this.ll.setMarked(S.llSync);
+    this._showBoth();
+  },
+  _canBoth() { return S.hc && S.ll && S.hcSync !== null && S.llSync !== null; },
+  playBoth() {
+    if (this.both) { this.hc.pause(); this.ll.pause(); return; }
+    if (!this._canBoth()) return;
+    // Börja lite före starten, men inte före början på någon av filmerna.
+    const sp = S.llSpeed || 1;
+    let lead = Math.min(SYNC_LEAD, S.hcSync, S.llSync * sp);
+    lead = Math.max(0, lead);
+    const hcStart = S.hcSync - lead, llStart = llTime(hcStart);
+    this.hc.play(hcStart, this.bothRate);
+    this.ll.play(Math.max(0, llStart), this.bothRate / sp);
+    this.both = true; this.checked = true;
+    this._showBoth();
+  },
+  setBothRate(r) {
+    this.bothRate = r;
+    if (this.both) {  // fortsätt i den nya farten
+      this.hc.play(this.hc.t, r);
+      this.ll.play(this.ll.t, r / (S.llSpeed || 1));
+    }
+    this._showBoth();
+  },
+  _showBoth() {
+    if (!this.bothBtn) return;
+    if (this.both && (!this.hc.playing || !this.ll.playing)) {  // en av dem pausades eller tog slut
+      this.both = false;
+      this.hc.pause(); this.ll.pause();
+    }
+    const can = !!this._canBoth();
+    this.bothBtn.disabled = !can;
+    this.bothBtn.textContent = this.both ? "❚❚ Pausa båda" : "▶ Spela båda från starten";
+    const sp = S && S.llSpeed > 1 ? ` Livelox spelas ${S.llSpeed} gånger långsammare eftersom du spelade in i ${S.llSpeed}x.` : "";
+    this.checkTxt.textContent = !can ? "Markera starten i båda filmerna först. Sedan kan du spela dem samtidigt."
+      : "Båda spelas samtidigt, från strax före starten." + sp + " Ser det fel ut? Pausa och tryck på Starten är här igen.";
+    for (const [r] of PLAY_RATES.slice(1)) this.rateBtns[r].className = r === this.bothRate ? "on" : "";
+    this.check.classList.toggle("off", !can);
+    setDone(this.checkNum, this.checked && !this.both);
   },
 };
 
@@ -2099,6 +2257,8 @@ function show(i) {
   if (i < 0 || i >= PAGES.length) return;
   current = i;
   page = PAGES[i];
+  for (const v of VIEWERS) v.pause();  // den gamla sidans filmer slutar spela
+  VIEWERS.clear();
   const root = $("page");
   root.innerHTML = "";
   $("kicker").textContent = page.kicker || `Steg ${page.number} av 5`;
