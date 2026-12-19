@@ -274,6 +274,25 @@ tre kapitel och att varje kapitel är minst 10 sekunder långt. Ligger två kont
 10 sekunder blir de ett kapitel, till exempel **Kontroll 3 och 4**. Saknar du en stämpling
 hoppas den kontrollen över.
 
+### Bara vissa delar av loppet (Full HD och 4K)
+
+Som standard tas hela loppet med. Vill du bara ha vissa delar, till exempel utan promenaden
+till starten, kan du välja dem själv. Valet ligger gömt så att det inte stör: det finns under
+**Avancerade val** i steg 5 när du har valt Full HD eller 4K.
+
+1. Klicka på **Avancerade val** i steg 5 och sedan på **Välj delar…**. En stor ruta öppnas.
+2. Spela filmen med ▶ (eller dra reglaget) till där en del ska börja och klicka på
+   **Börja här**.
+3. Spela eller dra till där delen ska sluta och klicka på **Sluta här**. Delen syns som ett
+   lila fält på tidslinjen och i listan **Dina delar**. Upprepa 2 och 3 för fler delar.
+4. Vill du ta bort en del klickar du på ✕ vid den. **Titta** spelar upp delen.
+5. Klicka på **Klar** och sedan på **Skapa videon**.
+
+Delarna sätts ihop till en enda video. Lång tid mellan delarna blir inget uppehåll, videon
+hoppar bara vidare. Livelox, puls, placering och klocka följer med och visar rätt tid på
+varje del. Under **Avancerade val** kan du klicka på **Ta med hela loppet igen**.
+YouTube-kapitlen görs bara för hela loppet, eftersom tiderna inte stämmer när delar saknas.
+
 ### Kort video för mobilen (Reels)
 
 Valet **Reels för mobilen** i steg 5 gör en kort video på högst 1 minut i stående format
@@ -296,7 +315,8 @@ och klicka på **Skapa videon** igen.
    kontroller där du tappade mest och där du var snabbast.
    Är du nöjd med förslaget kan du gå direkt till punkt 7.
 3. Vill du ändra bitarna, klicka på **Ändra bitar…**. En stor ruta öppnas.
-   Dra reglaget till något du vill ha med och klicka på **Ta med den här biten**. Biten blir
+   Spela filmen med ▶ eller dra reglaget till något du vill ha med och klicka på
+   **Ta med den här biten**. Telefonbilden och tidslinjen följer med medan filmen spelas. Biten blir
    8 sekunder lång och börjar 3 sekunder före det du pekade på.
 4. Klicka på **▶ Titta** för att se en bit, eller **✕** för att ta bort den. Den lilla
    telefonen till höger visar hur videon blir. Ångrar du dig, klicka på **Börja om med

@@ -54,6 +54,7 @@ from .placing_video import PlacingTrack, svg_at
 from .pulse_video import PulseTrack
 from .terrain_video import TerrainTrack
 from . import short_video
+from . import parts_video
 from . import chapters as chaptermod
 from .chapters import chapters_path
 from . import splits as splitmod
@@ -308,6 +309,8 @@ class State:
         self.clips: Optional[List[Clip]] = None
         self.clips_key: Optional[tuple] = None  # start, slut och sträcktider när förvalet gjordes
         self.clips_suggested = False  # bitarna är förvalet (inget tillagt eller borttaget)
+        # Delar av loppet i Full HD och 4K (#83, Avancerade val i steg 5). None = hela loppet.
+        self.parts: Optional[List[Tuple[float, float]]] = None
 
     # --- läget som JSON ---
     def snapshot(self) -> Dict[str, Any]:
@@ -365,11 +368,14 @@ class State:
                 "termsAccepted": self.terms_accepted,
                 "terms": None if self.terms_accepted else villkor.as_dict(),
                 "short": self.short_info(),
+                "parts": self.parts_info(),
             }
 
     def video_length(self) -> float:
         if not self.hc_tl or self.hc_sync is None:
             return 0.0
+        if self.parts:
+            return parts_video.total(self.parts)
         return max(0.0, self.video_end() - max(0.0, self.hc_sync - LEAD_IN))
 
     def video_end(self) -> float:
@@ -464,7 +470,7 @@ class State:
     def _made_now(self, output: str) -> Dict[str, Any]:
         return {"output": output, "race_start": self.hc_sync, "race_end": self.end_time,
                 "video_start": max(0.0, (self.hc_sync or 0.0) - LEAD_IN),
-                "video_length": self.video_length()}
+                "video_length": self.video_length(), "parts": bool(self.parts)}
 
     def chapters_info(self) -> Optional[Dict[str, Any]]:
         """Kapitlen för den senast skapade videon. missing säger vad som saknas:
@@ -473,6 +479,9 @@ class State:
         if m is None:
             return None
         me = self._index(self.me)
+        if m.get("parts"):
+            # Tiderna i kapitlen räknas från början av hela loppet; med delar stämmer de inte.
+            return {"missing": "parts", "text": "", "count": 0}
         if self.splits is None:
             return {"missing": "splits", "text": "", "count": 0}
         if me is None or not self.splits.runners[me].selectable:
@@ -611,6 +620,7 @@ class State:
                         self.hc_sync = None
                         self.end_time = None
                         self.clips = None
+                        self.parts = None
                         folder = os.path.dirname(tl.clips[0].path)
                         self.output = os.path.join(folder, "OL-video.mp4")
                         self.short_output = None
@@ -953,11 +963,56 @@ class State:
             speed_key = self._speed_key(mode)
             length = self.video_length()
             made = self._made_now(out)
+            parts = list(self.parts) if self.parts else None
         q = "4K" if job.scale == 2 else "Full HD"
         extra = f" Beräknad tid: {fmt_estimate(est)}." if est else ""
+        kw = {}
+        if parts:
+            kw["runner"] = lambda j, **k: parts_video.render_parts(j, parts, **k)
         self._start_render("make", job, f"Skapar videon i {q}…{extra}", open_when_done=False,
                            speed_key=speed_key, length=length, mode=mode, estimate=est,
-                           made=made)
+                           made=made, **kw)
+        return {}
+
+    # --- delar av loppet (Full HD och 4K, #83) ---
+    def parts_info(self) -> Dict[str, Any]:
+        items = self.parts or []
+        whole = 0.0
+        if self.hc_tl and self.hc_sync is not None:
+            whole = max(0.0, self.video_end() - max(0.0, self.hc_sync - LEAD_IN))
+        return {"on": bool(items), "items": [{"start": a, "end": b, "length": b - a} for a, b in items],
+                "total": parts_video.total(items), "whole": whole, "max": parts_video.MAX_PARTS,
+                "min": parts_video.MIN_PART}
+
+    def parts_add(self, body) -> Dict[str, Any]:
+        with self.lock:
+            if self.running or not self._ready_for_video():
+                return {}
+            a, b = float(body["start"]), float(body["end"])
+            if abs(b - a) < parts_video.MIN_PART:
+                return {"error": {"title": "Delen är för kort",
+                                  "text": f"En del måste vara minst {int(parts_video.MIN_PART)} sekunder. "
+                                          "Flytta till ett annat ställe och försök igen."}}
+            items = parts_video.normalize((self.parts or []) + [(a, b)], self.hc_tl.duration)
+            if len(items) > parts_video.MAX_PARTS:
+                return {"error": {"title": "För många delar",
+                                  "text": f"Du kan ha högst {parts_video.MAX_PARTS} delar. Ta bort en först."}}
+            self.parts = items
+        return {}
+
+    def parts_remove(self, body) -> Dict[str, Any]:
+        with self.lock:
+            i = int(body["i"])
+            if not self.running and self.parts and 0 <= i < len(self.parts):
+                del self.parts[i]
+                if not self.parts:
+                    self.parts = None
+        return {}
+
+    def parts_reset(self, _body) -> Dict[str, Any]:
+        with self.lock:
+            if not self.running:
+                self.parts = None
         return {}
 
     # --- kort video för mobilen (Reels, ett av valen i steg 5) ---
@@ -1426,7 +1481,7 @@ ACTIONS = ("pick_headcam", "pick_livelox", "load", "pick_fit", "load_fit", "remo
            "open_help", "open_output", "preview", "make", "cancel_render", "bench",
            "accept_terms", "decline_terms", "set_under", "set_splits", "set_me", "forget_me",
            "set_shown", "preset_shown", "set_consent", "short_show", "short_reset", "short_add",
-           "short_remove", "make_short", "save_chapters")
+           "short_remove", "make_short", "save_chapters", "parts_add", "parts_remove", "parts_reset")
 # Det enda som går att göra innan villkoren är godkända (Avsluta sköts av /api/bye).
 BEFORE_TERMS = ("accept_terms", "decline_terms", "open_help")
 
