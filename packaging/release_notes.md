@@ -1,4 +1,16 @@
-## Nyheter i version 1.3
+## Nyheter i version 1.4
+
+1. **Spela upp filmerna i synksteget:** i steg 2 kan du spela och pausa både headcam-filmen
+   och Livelox-filmen, i ¼x, ½x, 1x eller 2x. Headcam-filmens ljud kan slås på (🔊) så att du
+   hör startsignalen. Knappen **Spela båda från starten** spelar båda filmerna samtidigt, så
+   du ser om de går i takt. Samma spelare finns i steg 3 och i **Ändra bitar…** i Reels.
+2. **Välj delar av loppet i Full HD och 4K:** under **Avancerade val** i steg 5 kan du välja
+   en del av loppet, från **Börja här** till **Sluta här**, och skapa video av bara den delen.
+   Standardvyn är oförändrad. Med delar visas ingen YouTube-kapitellista.
+3. **Telefonbilden i Reels följer uppspelningen:** i **Ändra bitar…** uppdateras bilden och
+   tidslinjen medan filmen spelas, inte bara när du hoppar i den.
+
+## Från version 1.3
 
 1. **Nytt pulsband:** pulsen ser ut som Höjd och fart. Ytan under kurvan har färgen för
    pulszonen du är i, och resten är grått. Zonen (till exempel "ZON 4 Tröskel") står under
