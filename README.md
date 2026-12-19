@@ -73,6 +73,7 @@ Guiden (del A) förklarar hur man klickar förbi rutan.
 - Kommandorad:
   `python -m ol_video_maker --headcam GH010123.MP4 GH020123.MP4 --livelox livelox.mp4 --headcam-sync 02:15 --livelox-sync 00:04 --end 45:30 --out video.mp4`
 - Tester (skapar egna testklipp med ffmpeg): `python -m unittest discover -s tests -v`
+- Granskare: börja med att läsa din fil i [docs/granskning/](docs/granskning/README.md) (kod, jurist, säkerhet, UX) och lägg till nya lärdomar i samma PR.
 
 Programmet använder bara Pythons standardbibliotek och ffmpeg. Fönstret är en HTML-sida
 (`ol_video_maker/web/`) som en liten lokal server (`ol_video_maker/webapp.py`, bara 127.0.0.1)
