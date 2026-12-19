@@ -533,6 +533,7 @@ class Viewer {
     this.t = p.start + Math.min(run, p.secs);
     setRange(this.range, this.t);
     this.time.textContent = fmt(this.t);
+    if (this.o.onTime) this.o.onTime(this.t);
     if (run < p.secs) return;
     const next = p.start + p.secs;
     if (next >= this.info.duration - this._lastFrame() - 0.05) this.pause();
@@ -1938,6 +1939,15 @@ const CreatePage = {
       h("div", {class: "label"}, this.nBits = num(2), "Bitar i den korta videon"),
       h("div", {class: "bitbox"}, this.phone.el, h("div", {class: "bitstrip"}, this.strip, this.marks),
         this.bitInfo, this.editBtn));
+    // Avancerade val (#83): välj delar av loppet i Full HD och 4K. Hopfällt som standard.
+    this.advOpen = false;
+    this.advToggle = h("button", {class: "advtog", "aria-expanded": "false", onclick: () => { this.advOpen = !this.advOpen; this.update(); }});
+    this.advText = h("div", {class: "tx"});
+    this.advMini = h("div", {class: "cliptl mini"});
+    this.advBtn = h("button", {class: "ghost lg", onclick: () => PartsPicker.open()});
+    this.advAll = h("a", {href: "#", class: "textlink", onclick: (e) => { e.preventDefault(); api("parts_reset"); }}, "Ta med hela loppet igen");
+    this.advCard = h("div", {class: "advcard"}, h("div", {class: "tx2"}, this.advText, this.advMini, this.advAll), this.advBtn);
+    this.adv = h("div", {class: "adv"}, this.advToggle, this.advCard);
     this.path = h("input", {type: "text", spellcheck: "false",
       onchange: () => api("set_output", {path: this.path.value, short: S.quality === 3})});
     this.makeBtn = h("button", {class: "big", onclick: () => api("make", {path: this.path.value})}, "🎬 Skapa videon");
@@ -1967,7 +1977,7 @@ const CreatePage = {
     root.append(this.sum,
       h("div", {class: "label"}, this.n1 = num(1), "Välj sorts video"),
       h("div", {class: "choices"}, this.choices.map((c) => c.el)),
-      this.more, this.bits,
+      this.more, this.adv, this.bits,
       h("div", {class: "label"}, this.nSave = num(2), "Kontrollera var videon sparas"),
       h("div", {class: "saverow"}, this.path,
         h("button", {class: "ghost lg", onclick: () => api("pick_output", {short: S.quality === 3})}, "Ändra…")),
@@ -1999,6 +2009,7 @@ const CreatePage = {
       ["Målgång", S.endTime === null ? "Hela filmen" : fmt(S.endTime)],
       ["Längd", reels ? `${Math.round(sh.total)} s` : "ca " + fmtLong(S.videoLength)]];
     if (S.flip) vals.push(["Headcam", "Vänd 180°"]);
+    if (!reels && S.parts.on) vals.push(["Delar", `${S.parts.items.length} st`]);
     // Det som är valt i videon (#67), i ordningen från steg 1.
     const on = {pulse: S.pulse, placing: S.placingOn, terrain: S.terrainOn, clock: S.clockOn};
     const shownVis = (S.vis || []).filter((k) => on[k]).map((k) => VIS_NAMES[k]);
@@ -2012,7 +2023,8 @@ const CreatePage = {
       const est = c.q === 3 ? sh.estimate : S.estimates[c.q === 1 ? "1" : (fast ? "2f" : "2")];
       // Raden bryts bara vid "·", aldrig mitt i "hela loppet" eller "ca 2 min" (#31).
       const nb = (t) => `<span class="nw">${esc(t)}</span>`;
-      c.sub.innerHTML = c.text.split(" · ").map(nb).join(" · ") + "<br>" +
+      const text = c.q !== 3 && S.parts.on ? c.text.replace("hela loppet", "valda delar") : c.text;
+      c.sub.innerHTML = text.split(" · ").map(nb).join(" · ") + "<br>" +
         (est ? nb(`tar ${fmtEstimate(est)}`) : (S.benchRunning ? "beräknar tid…" : "&nbsp;"));
     }
     this.more.hidden = !(S.quality === 2 && S.canFast);
@@ -2026,6 +2038,24 @@ const CreatePage = {
       o.el.className = "fopt" + (on ? " on" : "");
       o.el.setAttribute("aria-checked", on ? "true" : "false");
       o.el.disabled = S.running;
+    }
+    // Avancerade val: delar av loppet (bara Full HD och 4K).
+    const P = S.parts;
+    this.adv.hidden = reels;
+    const open = this.advOpen || P.on;
+    this.advToggle.innerHTML = `<span class="tri2">${open ? "▾" : "▸"}</span> <b>Avancerade val</b>` + (open ? "" : " · välj delar av loppet");
+    this.advToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    this.advCard.hidden = !open;
+    this.advBtn.textContent = P.on ? "✎ Ändra delar…" : "✎ Välj delar…";
+    this.advBtn.disabled = S.running;
+    this.advAll.hidden = !P.on || S.running;
+    this.advText.innerHTML = P.on
+      ? `<b>${P.items.length === 1 ? "1 del" : P.items.length + " delar"} · ${fmtLong(P.total)}</b> av ${fmtLong(P.whole)}<br><span class="bitwhy">Du har valt delarna själv. Resten av loppet tas inte med.</span>`
+      : `<b>Delar av loppet</b> <span class="opt">Valfritt</span><br>Nu tas <b>hela loppet</b> med. Vill du bara ha vissa delar kan du välja dem själv.`;
+    this.advMini.hidden = !P.on || !S.hc;
+    if (P.on && S.hc) {
+      this.advMini.innerHTML = "";
+      P.items.forEach((c) => this.advMini.append(h("span", {class: "clip", style: `left:${100 * c.start / S.hc.duration}%;width:max(4px,${100 * c.length / S.hc.duration}%)`})));
     }
     // Reels: steget "Bitar" kommer in som nummer 2, och de andra flyttar ett steg.
     this.bits.hidden = !reels;
@@ -2074,6 +2104,8 @@ const CreatePage = {
       if (ready) {
         if (this.kapText.value !== kap.text) this.kapText.value = kap.text;
         this.kapFile.textContent = `Texten finns också i filen ${kap.file} bredvid videon.`;
+      } else if (kap.missing === "parts") {
+        this.kapWhy.textContent = "Kapitel görs bara för hela loppet. Den här videon består av delar, så tiderna skulle inte stämma.";
       } else if (kap.missing === "few") {
         this.kapWhy.textContent = "Loppet blir för kort för kapitel. YouTube vill ha minst tre kapitel som är minst 10 sekunder långa.";
       } else {
@@ -2082,7 +2114,7 @@ const CreatePage = {
           : "Vill du ha ett kapitel för varje kontroll på YouTube? Då behöver programmet dina sträcktider från Livelox.";
         this.kapPasteBtn.textContent = kap.missing === "me" ? "Välj vem du är…" : "Klistra in sträcktider…";
       }
-      this.kapPasteRow.hidden = kap.missing === "few";
+      this.kapPasteRow.hidden = kap.missing === "few" || kap.missing === "parts";
       setDone(this.nKap, ready);
       setDone(this.nCopy, ready && this.copied);
       setDone(this.nPaste, false);
@@ -2162,7 +2194,7 @@ const ShortPicker = {
       h("div", {class: "pickwin"},
         h("div", {class: "pickhead"}, h("div", {},
           h("h2", {}, "Bitar i den korta videon"),
-          h("p", {class: "lead"}, "Bläddra i loppet och tryck på ", h("b", {}, "Ta med den här biten"), ". Ta bort bitar med ✕."))),
+          h("p", {class: "lead"}, "Spela eller bläddra i loppet och tryck på ", h("b", {}, "Ta med den här biten"), ". Ta bort bitar med ✕."))),
         root));
     document.body.append(this.el);
     this.isOpen = true;
@@ -2179,7 +2211,14 @@ const ShortPicker = {
   },
   build(root) {
     this.v = new Viewer({src: "hc", step: 1, title: "🎥 Titta igenom loppet och välj bitar", icon: "＋",
-      markText: "Ta med den här biten", markedText: "", onMark: (t) => api("short_add", {t})});
+      markText: "Ta med den här biten", markedText: "", onMark: (t) => api("short_add", {t}),
+      // Under uppspelning följer telefonbilden och tidslinjen med (ungefär en gång per sekund, #83).
+      onTime: () => {
+        const now = performance.now();
+        if (now - (this._lastDraw || 0) < 800) return;
+        this._lastDraw = now;
+        this.phone.draw(this.v.t); this.drawTimeline();
+      }});
     const seek = this.v.seek.bind(this.v);
     this.v.seek = (t, fromRange) => { seek(t, fromRange); this.phone.draw(this.v.t); this.drawTimeline(); };
     // Tidslinje med bitarna (klicka på en bit för att hoppa dit).
@@ -2245,6 +2284,133 @@ const ShortPicker = {
   },
 };
 
+// Välj delar av loppet till Full HD och 4K (#83, skiss A): Börja här / Sluta här medan man
+// spelar eller bläddrar. Ligger under "Avancerade val" i steg 5. Utan delar tas hela loppet med.
+const PartsPicker = {
+  isOpen: false, pending: null,
+  open() {
+    if (S.running || !S.hc) return;
+    this.pending = null;
+    const root = h("div", {class: "pickbody"});
+    this.el = h("div", {class: "picker", role: "dialog", "aria-modal": "true"},
+      h("div", {class: "pickwin"},
+        h("div", {class: "pickhead"}, h("div", {},
+          h("h2", {}, "Delar av loppet"),
+          h("p", {class: "lead"}, "Spela eller bläddra i loppet. Tryck på ", h("b", {}, "Börja här"),
+            " där en del ska börja och på ", h("b", {}, "Sluta här"), " där den ska sluta."))),
+        root));
+    document.body.append(this.el);
+    this.isOpen = true;
+    this.build(root);
+    refresh();
+  },
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.v._stopPlay && this.v._stopPlay();
+    this.el.remove();
+    refresh();
+  },
+  build(root) {
+    this.v = new Viewer({src: "hc", step: 1, title: "🎥 Titta igenom loppet och välj delar", icon: "",
+      markText: "", markedText: "", onMark: () => {},
+      onTime: () => { const now = performance.now(); if (now - (this._last || 0) > 400) { this._last = now; this.drawTimeline(); this.showHint(); } }});
+    const seek = this.v.seek.bind(this.v);
+    this.v.seek = (t, fromRange) => { seek(t, fromRange); this.drawTimeline(); this.showHint(); };
+    this.v.markBtn.remove(); this.v.status.remove();
+    this.tl = h("div", {class: "cliptl", title: "Dina delar. Klicka på en del för att titta på den."});
+    this.tlMarks = h("div", {class: "tlmarks"});
+    this.v.range.after(this.tl, this.tlMarks);
+    this.startBtn = h("button", {class: "big", onclick: () => this.setStart()}, "⇥ Börja här");
+    this.endBtn = h("button", {class: "big second", onclick: () => this.setEnd()}, "⇤ Sluta här");
+    this.hintEl = h("div", {class: "partshint"});
+    this.v.el.append(h("div", {class: "twobtns"}, this.startBtn, this.endBtn), this.hintEl);
+    this.meter = h("small");
+    this.list = h("div", {class: "cliplist"});
+    this.reset = h("a", {href: "#", class: "textlink", onclick: (e) => { e.preventDefault(); this.pending = null; api("parts_reset"); }}, "Ta med hela loppet igen");
+    this.sum = h("div", {class: "small partsum"});
+    this.ok = h("button", {class: "big", onclick: () => this.close()}, "✓ Klar");
+    root.append(h("div", {class: "row grow fit"}, this.v.el, h("div", {class: "panel shortpanel"},
+      h("div", {class: "box clipbox"}, h("h3", {}, this.n2 = num(2), "Dina delar", this.meter), this.list, this.reset),
+      h("div", {class: "box"}, h("h3", {}, this.n3 = num(3), "Så blir videon"), this.sum,
+        h("div", {class: "makeright"}, this.ok, h("div", {class: "small"}, "Sedan trycker du på ", h("b", {}, "Skapa videon"), "."))))));
+    this.shown = null; this.listKey = null;
+  },
+  setStart() {
+    if (!this.v.info) return;
+    this.v.pause();
+    this.pending = this.v.t;
+    this.drawTimeline(); this.showHint();
+  },
+  setEnd() {
+    if (!this.v.info || this.pending === null) return;
+    this.v.pause();
+    const a = this.pending, b = this.v.t;
+    if (b - a < S.parts.min) {
+      this.hintEl.textContent = b <= a ? "Sluta här måste ligga efter Börja här. Flytta framåt i filmen."
+        : `En del måste vara minst ${Math.round(S.parts.min)} sekunder. Flytta längre fram.`;
+      this.hintEl.className = "partshint warn";
+      return;
+    }
+    this.pending = null;
+    api("parts_add", {start: a, end: b});
+  },
+  showHint() {
+    if (!this.isOpen || !S || !S.hc) return;
+    this.hintEl.className = "partshint";
+    const t = this.v.t;
+    this.hintEl.innerHTML = this.pending === null
+      ? `Du står vid <b>${fmtClock(t)}</b>. Gå dit en del ska börja och tryck på <b>Börja här</b>.`
+      : `Delen börjar <b>${fmtClock(this.pending)}</b>. Gå dit den ska sluta (nu <b>${fmtClock(t)}</b>) och tryck på <b>Sluta här</b>.`;
+    this.startBtn.className = "big" + (this.pending === null ? "" : " second");
+    this.endBtn.className = "big" + (this.pending === null ? " second" : "");
+    this.endBtn.disabled = this.pending === null || S.running;
+    this.startBtn.disabled = S.running;
+    this.startBtn.textContent = this.pending === null ? "⇥ Börja här" : "⇥ Börja om härifrån";
+  },
+  drawTimeline() {
+    if (!S || !S.hc || !this.isOpen) return;
+    const dur = S.hc.duration, t = this.v.t;
+    this.tl.innerHTML = "";
+    S.parts.items.forEach((c, i) => this.tl.append(h("span", {
+      class: "clip" + (t >= c.start && t < c.end ? " on" : ""),
+      style: `left:${100 * c.start / dur}%;width:max(6px,${100 * c.length / dur}%)`,
+      title: `Del ${i + 1}: ${fmtClock(c.start)} – ${fmtClock(c.end)}`, onclick: () => this.v.seek(c.start + 0.1)})));
+    if (this.pending !== null) this.tl.append(h("span", {class: "pend", style: `left:${100 * this.pending / dur}%`}));
+    this.tl.append(h("span", {class: "cur", style: `left:${100 * t / dur}%`}));
+    stripMarks(this.tlMarks);
+  },
+  update() {
+    if (!this.isOpen) return;
+    const P = S.parts, key = `${S.hc?.names}|${S.flip}`;
+    if (this.shown !== key) {
+      this.shown = key;
+      this.v.setInfo(S.hc, P.items.length ? P.items[0].start : (S.hcSync || 0));
+    }
+    this.meter.innerHTML = P.on ? `<b>${fmtLong(P.total)}</b> av ${fmtLong(P.whole)}` : "";
+    const lkey = JSON.stringify(P.items) + S.running;
+    if (this.listKey !== lkey) {
+      this.listKey = lkey;
+      this.list.innerHTML = "";
+      if (!P.items.length) this.list.append(h("p", {class: "small"}, "Inga delar än. Hela loppet tas med tills du väljer en del."));
+      P.items.forEach((c, i) => this.list.append(h("div", {class: "cl"},
+        h("span", {class: "t wide"}, `${fmtClock(c.start)}–${fmtClock(c.end)}`),
+        h("span", {class: "n"}, `Del ${i + 1} · ${fmtClock(c.length)}`),
+        h("button", {class: "x", title: "Titta på delen", onclick: () => this.v.seek(c.start + 0.1)}, "▶ Titta"),
+        h("button", {class: "x", title: "Ta bort delen", disabled: S.running, onclick: () => api("parts_remove", {i})}, "✕"))));
+      this.drawTimeline();
+    }
+    const est = S.estimates[S.quality === 1 ? "1" : (S.fast4k && S.canFast ? "2f" : "2")];
+    this.sum.innerHTML = P.on
+      ? `<b>${P.items.length === 1 ? "1 del" : P.items.length + " delar"} · ${fmtLong(P.total)}</b>` +
+        `<br>${est ? `Att skapa tar ${fmtEstimate(est)} i ${S.quality === 2 ? "4K" : "Full HD"}. ` : ""}Ljud och Livelox följer med.`
+      : "<b>Hela loppet</b><br>Välj en eller flera delar om du inte vill ha med allt.";
+    this.reset.hidden = S.running || !P.on;
+    setDone(this.n2, P.on);
+    this.showHint();
+  },
+};
+
 const PAGES = [FilesPage, PlacingPage, SyncPage, PulsePage, EndPage, PreviewPage, CreatePage];
 const NAMES = ["Välj filmer", "🏃 Placering", "Synka starten", "♥ Synka pulsen", "Välj målgång", "Titta på provbit", "Skapa videon"];
 const isActive = (i) => !PAGES[i].active || PAGES[i].active();
@@ -2290,6 +2456,7 @@ function refresh() {
   $("warn").textContent = S.toolsError ? "⚠ " + S.toolsError : "";
   page.update();
   ShortPicker.update();
+  PartsPicker.update();
   ChapterSplits.update();
   const reason = page.ready();
   const last = current === PAGES.length - 1;
@@ -2321,6 +2488,7 @@ $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") hideM
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("modal").hidden) hideModal();
   else if (e.key === "Escape" && ShortPicker.isOpen) ShortPicker.close();
+  else if (e.key === "Escape" && PartsPicker.isOpen) PartsPicker.close();
   if (!$("modal").hidden && $("modal").querySelector(".llguide")) {
     // Piltangenterna rullar i Livelox-instruktionen, även när en knapp har fokus.
     const list = $("modal").querySelector(".llscroll"), d = {ArrowDown: 60, ArrowUp: -60}[e.key];

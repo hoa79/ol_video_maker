@@ -499,6 +499,9 @@ class Job:
     # Ordningen som sakerna valdes i (#67), t.ex. ["placing", "pulse"]. Den första ligger under
     # filmen. Tom = puls, placering, höjd och fart, klocka.
     order: List[str] = field(default_factory=list)
+    # Börja här i headcam-filmen i stället för 5 s före synkögonblicket (en del av loppet, #83).
+    # Då tas ingen "tid före starten" med: videon börjar precis här.
+    start_time: Optional[float] = None
 
 
 def _fps_value(fps: str) -> float:
@@ -688,6 +691,8 @@ def build_plan(job: Job, headcam_infos: Sequence[MediaInfo], livelox_info: Media
     lw = _even(job.livelox_width * k)
 
     start = max(0.0, job.headcam_sync - max(0.0, job.lead_in))
+    if job.start_time is not None:
+        start = max(0.0, min(job.start_time, total_hc))
     end = total_hc if job.end_time is None else min(job.end_time, total_hc)
     if job.tail_seconds:
         start = max(start, end - job.tail_seconds)

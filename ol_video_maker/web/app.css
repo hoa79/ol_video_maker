@@ -590,3 +590,27 @@ textarea.paste::placeholder{color:#a49a80}
 }
 @media (max-width:1100px){.pl{flex-wrap:wrap;row-gap:6px}.check .big{padding:0 14px}}
 @media (max-height:760px){.check{margin-top:8px;padding:6px 12px}.check .txt span{display:none}.check .big{height:38px}}
+
+/* Avancerade val: delar av loppet (#83) */
+.adv{margin-top:14px}
+.advtog{background:none;border:0;padding:4px 0;font-size:14px;color:var(--muted);cursor:pointer;font-family:inherit}
+.advtog b{color:var(--text)}
+.advtog:hover b{color:var(--primary)}
+.advcard{margin-top:8px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;align-items:center;gap:16px}
+.advcard[hidden],.adv[hidden]{display:none}
+.advcard .tx2{flex:1;min-width:0;font-size:14px;color:var(--muted);line-height:1.45}
+.advcard .tx b{color:var(--text);font-size:15px}
+.advcard .mini{height:14px;margin:8px 0 4px}
+.advcard .mini .clip{top:2px;bottom:2px;border:0;cursor:default;background:var(--suggest)}
+.opt{font-size:11px;font-weight:700;color:var(--muted);background:var(--hint);border-radius:8px;padding:2px 8px;margin-left:6px}
+.twobtns{display:flex;gap:10px;margin-top:10px}
+.twobtns .big{flex:1;margin:0;height:56px;font-size:16px}
+.twobtns .big.second{background:#fff;color:var(--primary);border:2px solid var(--primary);box-shadow:none}
+.twobtns .big:disabled{opacity:.55}
+.partshint{margin-top:8px;font-size:13.5px;color:var(--muted);text-align:center}
+.partshint b{color:var(--text)}
+.partshint.warn{color:#a02020;font-weight:700}
+.cliptl .pend{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--primary);pointer-events:none}
+.cl .t.wide{width:auto;min-width:88px}
+.partsum{margin-bottom:8px}
+.partsum b{color:var(--text)}
