@@ -19,3 +19,12 @@ Mål: allt ska vara lagligt och helt gratis. Inga betaltjänster, inga betalda A
 7. Uppspelning och sammanfogning sker med ffmpegs inbyggda kodare (MJPEG, PCM, strömkopia av egna filer). Ingen codec behövs i Edge.
 8. Inno Setup undviks (betalning för kommersiellt bruk). NSIS och SignPath Foundation är OK. Microsoft Store: läs avtalet och kontrollera att utgivarnamnet inte blir en privat persons namn.
 9. Ansvarsfriskrivningen ska behålla "så långt som lagen tillåter" och konkreta exempel (omklädningsrum, skyddsobjekt, GDPR vid publicering).
+10. Placering och namn: samtyckesrutan får inte vara förikryssad. Andra löpare visas som förnamn + initial, inget "mp". Bara användarens eget namn sparas lokalt, och det ska gå att rensa ("Glöm mitt namn"). Villkoren har eget versionsnummer: ändras punkten om namn/resultat höjs versionen.
+11. Testdata: sträcktider räknas fram (`tools/readme_bilder/gen_strecktider.py`), aldrig riktiga resultatlistor, inte ens med utbytta namn. Filer härledda från riktiga listor får aldrig hamna i något publikt. Radering av gammal PR-historik via GitHub Support bedömdes onödig.
+12. Hårdvarukodare: `h264_mf`, `h264_nvenc`, `h264_qsv` och `h264_amf` är OK (drivrutinen finns hos användaren).
+13. ffmpeg-uppdatering (t.ex. 9.0.x): kontrollera att källkodssumman är ifylld och verifierad (GPG i CI), att röktestet stoppar nonfree/`libfdk`, och att `KALLKOD.txt` (3 års erbjudande) och licensfilerna följer med. Tcl/Tk följer inte längre med, så dess licensfiler behövs inte.
+14. Klockformat (.gpx/.tcx m.fl.): läs med egen kod i standardbiblioteket. Öppna testfiler bara efter licenskoll.
+15. Livelox-kredit: "Karta: Livelox" eller "Karta och sträcktider: Livelox" ska ritas i videon. README ska säga att OL Video Maker inte är kopplat till eller godkänt av Livelox.
+16. Release: versions-PR ska vara godkänd av kodgranskare och jurist och mergad före taggen. Pre-release kryssas inte i (guiderna länkar till `releases/latest`).
+17. Distribution: startfilen är signerad Python (Smart App Control). Inget i paketet får kräva betalning. Självinstallation från zip och NSIS är OK.
+18. Skriv inga personnamn och inga riktiga resultat i PR-kommentarer eller commit-meddelanden. Repot är publikt.
